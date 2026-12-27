@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<style>
+  html, body { margin: 0; padding: 0; }
+  .og {
+    width: 1200px; height: 630px; box-sizing: border-box; position: relative; overflow: hidden;
+    background: radial-gradient(1000px 640px at 76% 42%, #3a2170 0%, #1a1030 56%, #0f0b1e 100%);
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; color: #fff;
+  }
+  .stars { position: absolute; inset: 0; opacity: .85;
+    background-image:
+      radial-gradient(2px 2px at 20% 30%, #ffffffcc 40%, transparent),
+      radial-gradient(1.5px 1.5px at 62% 18%, #ffd98a 40%, transparent),
+      radial-gradient(2px 2px at 86% 62%, #ffffff99 40%, transparent),
+      radial-gradient(1.5px 1.5px at 42% 72%, #ffffff88 40%, transparent),
+      radial-gradient(1.5px 1.5px at 92% 26%, #ffd98a 40%, transparent),
+      radial-gradient(1.5px 1.5px at 70% 80%, #ffffff77 40%, transparent);
+  }
+  .orb { position: absolute; right: 95px; top: 50%; transform: translateY(-50%);
+    width: 300px; height: 300px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, #ffffff, #c9a3ff 28%, #7b4edb 60%, #3a1f7a 100%);
+    box-shadow: 0 0 90px 22px rgba(123,78,219,.55), inset -22px -22px 64px #2a1250; }
+  .moon { position: absolute; right: 150px; top: 66px; font-size: 56px; }
+  .wrap { position: absolute; left: 82px; top: 50%; transform: translateY(-50%); max-width: 640px; }
+  .logo { font-size: 94px; font-weight: 800; letter-spacing: -2px; }
+  .logo .gold { color: #ffcf6a; }
+  .tag { margin-top: 16px; font-size: 36px; font-weight: 700; line-height: 1.35; }
+  .tag b { color: #ffcf6a; }
+  .sub { margin-top: 20px; font-size: 25px; color: #cfc6ec; }
+  .pills { margin-top: 28px; }
+  .pill { display: inline-block; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22);
+    border-radius: 999px; padding: 9px 18px; margin-right: 10px; font-size: 21px; color: #efe9ff; }
+</style>
+</head>
+<body>
+  <div class="og">
+    <div class="stars"></div>
+    <div class="orb"></div>
+    <div class="moon">🌙</div>
+    <div class="wrap">
+      <div class="logo">🔮 사주<span class="gold">랩</span></div>
+      <div class="tag">점이 아니라 <b>나 분석</b>.<br>사주 × MBTI로 보는 나</div>
+      <div class="sub">무료로 보는 사주 · 타로 · 오늘의 카드 · 궁합</div>
+      <div class="pills"><span class="pill">한자 없이 쉽게</span><span class="pill">사주 × MBTI 융합</span></div>
+    </div>
+  </div>
+</body>
+</html>
