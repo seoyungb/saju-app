@@ -43,8 +43,9 @@ app.post('/api/saju-free', (req, res) => {
     const saju = computeSaju(req.body || {});
     const name = sanitizeName(req.body && req.body.name);
     const nameInfo = nameElements(name);
-    const reading = buildFreeReading(saju, { name, nameInfo });
-    res.json({ ok: true, saju, reading, tier: 'free' });
+    const mbti = sanitizeMbti(req.body && req.body.mbti);
+    const reading = buildFreeReading(saju, { name, nameInfo, mbti });
+    res.json({ ok: true, saju, reading, mbti, tier: 'free' });
   } catch (err) {
     console.error('[saju-free]', err);
     res.status(400).json({ ok: false, error: err.message || '사주 계산 실패' });

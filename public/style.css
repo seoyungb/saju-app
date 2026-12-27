@@ -18,6 +18,9 @@ body {
   background: radial-gradient(1200px 600px at 50% -10%, #2a1f52 0%, var(--bg) 55%);
   color: var(--txt);
   min-height: 100vh;
+  /* 한글 줄바꿈: 단어 중간에서 끊지 않고 띄어쓰기 단위로 (모바일 가독성) */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .stars {
   position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -38,9 +41,9 @@ body {
 
 .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
 .tab {
-  flex: 1; padding: 12px; border: 1px solid var(--line); background: var(--card);
+  flex: 1; padding: 12px 8px; border: 1px solid var(--line); background: var(--card);
   color: var(--muted); border-radius: 12px; cursor: pointer; font-size: 15px; font-weight: 600;
-  transition: .15s;
+  transition: .15s; text-align: center; line-height: 1.35; word-break: keep-all;
 }
 .tab:hover { color: var(--txt); }
 .tab.active { color: #fff; background: linear-gradient(135deg, var(--accent2), var(--accent)); border-color: transparent; box-shadow: 0 6px 20px #7c5cff55; }
@@ -220,4 +223,11 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .fan { height: 200px; }
   .fcard { width: 56px; height: 90px; margin-left: -28px; transform-origin: 50% 196px; }
   .pair, .pair-wonguk { grid-template-columns: 1fr; }
+  /* 모바일 가독성: 여백 줄이고 줄간격 넉넉히 */
+  .hero h1 { font-size: 26px; }
+  .reading { padding: 16px 15px; }
+  .reading p { font-size: 14.5px; line-height: 1.85; margin: 7px 0; }
+  .reading li { line-height: 1.8; }
+  .reading h2 { font-size: 16px; }
+  .reading h3 { font-size: 14.5px; }
 }

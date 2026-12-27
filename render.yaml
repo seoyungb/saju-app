@@ -1,7 +1,7 @@
 # Render.com 배포 설정 (무료 플랜)
 # 1) GitHub에 이 폴더를 올리고  2) Render에서 "New + > Blueprint"로 이 저장소를 선택하면 자동 배포됩니다.
-# 참고: 무료 호스트에는 claude 실행파일이 없어 AI(프리미엄/타로/궁합) 풀이는 안내 메시지가 뜹니다.
-#       무료 요약(규칙기반)은 정상 동작합니다. AI까지 쓰려면 본인 PC에서 터널로 열거나 Phase 3(API 전환)이 필요합니다.
+# AI 풀이(프리미엄/타로/궁합)까지 켜려면 Render 대시보드 > Environment 에
+#   ANTHROPIC_API_KEY 값을 넣으세요. (없으면 무료 요약만 동작하고 AI는 안내 메시지가 뜸)
 services:
   - type: web
     name: saju-app
@@ -12,5 +12,12 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20"
+      # 프리미엄 UI 노출(다 오픈). 키 넣기 전엔 안내 메시지, 키 넣으면 실제 AI 동작
       - key: PREMIUM
         value: "on"
+      # Anthropic API 키 — 대시보드에서 직접 입력 (저장소에 커밋되지 않음)
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # 모델(선택): 기본 haiku. sonnet/opus 또는 전체 모델ID 지정 가능
+      - key: ANTHROPIC_MODEL
+        value: "claude-haiku-5-5"
