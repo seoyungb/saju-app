@@ -132,7 +132,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .fan-guide { text-align: center; color: var(--muted); font-size: 14px; margin: 2px 0 6px; }
 .fan-guide b { color: var(--gold); }
 .fan-guide .count { margin-left: 8px; color: var(--accent); font-weight: 700; }
-.fan { position: relative; height: 220px; max-width: 700px; margin: 6px auto 0; }
+.fan-hint { display: block; font-size: 12px; color: var(--muted); opacity: .85; margin-top: 3px; }
+.fan { position: relative; height: 240px; max-width: 700px; margin: 6px auto 0; overflow: hidden; }
 .fcard {
   position: absolute; left: 50%; bottom: 62px; width: 68px; height: 110px; margin-left: -34px;
   transform-origin: 50% 236px; cursor: pointer;
@@ -233,8 +234,11 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
   .form .cols { grid-template-columns: 1fr; }
   .pillar .hanja { font-size: 20px; }
   .tcard-inner { width: 100px; height: 158px; }
-  .fan { height: 200px; }
-  .fcard { width: 56px; height: 90px; margin-left: -28px; transform-origin: 50% 196px; }
+  .fan { height: 220px; }
+  .fcard { width: 54px; height: 88px; margin-left: -27px; transform-origin: 50% 192px; }
+  .fan.two-row { height: 312px; }
+  .fan.two-row .fcard { bottom: 162px; }
+  .fan.two-row .fcard.row1 { bottom: 52px; }
   .pair, .pair-wonguk { grid-template-columns: 1fr; }
   /* 모바일 가독성: 여백 줄이고 줄간격 넉넉히 */
   .hero h1 { font-size: 26px; }

@@ -409,14 +409,22 @@ function buildFan() {
   posNames = focus === 'newyear' ? POS_NEWYEAR : POS_DEFAULT;
   pickCountEl.textContent = '0 / 3';
   fanEl.innerHTML = '';
+  const narrow = window.innerWidth < 520;        // 좁은 화면은 두 줄 부채꼴로
+  const rows = narrow ? 2 : 1;
+  fanEl.classList.toggle('two-row', rows === 2);
+  const perRow = Math.ceil(FAN_COUNT / rows);
+  const step = 6;
   for (let i = 0; i < FAN_COUNT; i++) {
-    const ang = (i - (FAN_COUNT - 1) / 2) * 6;
+    const row = Math.floor(i / perRow);
+    const idxInRow = i - row * perRow;
+    const countInRow = Math.min(perRow, FAN_COUNT - row * perRow);
+    const ang = (idxInRow - (countInRow - 1) / 2) * step;
     const el = document.createElement('div');
-    el.className = 'fcard';
+    el.className = 'fcard' + (row === 1 ? ' row1' : '');
     el.style.transform = `rotate(${ang}deg)`;
     el.dataset.ang = ang;
     el.innerHTML = '<span>✦</span>';
-    el.addEventListener('click', () => pickCard(el));
+    el.addEventListener('click', () => toggleCard(el));
     fanEl.appendChild(el);
   }
   fanArea.classList.remove('hidden');
@@ -424,17 +432,31 @@ function buildFan() {
   taroResult.innerHTML = '';
 }
 
-function pickCard(el) {
-  if (el.classList.contains('sel') || selected.length >= 3) return;
-  el.classList.add('sel');
-  const ang = el.dataset.ang;
-  el.style.transform = `rotate(${ang}deg) translateY(-30px)`;
-  selected.push(el);
-  const tag = document.createElement('div');
-  tag.className = 'fpos';
-  tag.textContent = posNames[selected.length - 1];
-  el.appendChild(tag);
+function relabelPicks() {
+  selected.forEach((el, i) => {
+    const ang = Number(el.dataset.ang);
+    el.style.transform = `rotate(${ang}deg) translateY(-30px)`;
+    let tag = el.querySelector('.fpos');
+    if (!tag) { tag = document.createElement('div'); tag.className = 'fpos'; el.appendChild(tag); }
+    tag.textContent = posNames[i];
+    tag.style.transform = `translateX(-50%) rotate(${-ang}deg)`; // 카드가 기울어도 라벨은 수평
+  });
   pickCountEl.textContent = `${selected.length} / 3`;
+}
+
+function toggleCard(el) {
+  if (el.classList.contains('sel')) {           // 고른 카드를 다시 누르면 선택 취소
+    el.classList.remove('sel');
+    el.style.transform = `rotate(${el.dataset.ang}deg)`;
+    const tag = el.querySelector('.fpos'); if (tag) tag.remove();
+    selected = selected.filter((c) => c !== el);
+    relabelPicks();
+    return;
+  }
+  if (selected.length >= 3) return;
+  el.classList.add('sel');
+  selected.push(el);
+  relabelPicks();
   if (selected.length === 3) submitTaro();
 }
 
