@@ -22,21 +22,64 @@ function newOrderId(prefix) {
   return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 }
 
-// 결제창 열기 → 성공 시 /pay/success.html 로 리다이렉트되어 이어짐
-async function startPayment(kind, payload) {
+// ---- 토스 결제위젯 ----
+let _widgets = null;
+let _widgetsRendered = false;
+function getCustomerKey() {
+  let k = localStorage.getItem('sajurab_ck');
+  if (!k) { k = 'ck_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('sajurab_ck', k); }
+  return k;
+}
+function closePaymentModal() {
+  const m = document.getElementById('pay-modal');
+  if (m) m.classList.add('hidden');
+}
+// 결제위젯 모달 열기 → 성공 시 /pay/success.html 로 리다이렉트되어 이어짐
+async function openPaymentWidget(kind, payload) {
   const orderId = newOrderId(kind);
   sessionStorage.setItem('pendingOrder', JSON.stringify({ kind, orderId, payload, price: PAY.price }));
-  const toss = TossPayments(PAY.tossClientKey);
-  const payment = toss.payment({ customerKey: TossPayments.ANONYMOUS });
-  await payment.requestPayment({
-    method: 'CARD',
-    amount: { currency: 'KRW', value: PAY.price },
-    orderId,
-    orderName: PAY.orderName,
-    successUrl: location.origin + '/pay/success.html',
-    failUrl: location.origin + '/pay/fail.html',
-  });
+  const modal = document.getElementById('pay-modal');
+  const priceEl = document.getElementById('pay-price');
+  if (priceEl) priceEl.textContent = (PAY.price || 0).toLocaleString() + '원';
+  modal.classList.remove('hidden');
+  try {
+    if (!_widgets) {
+      const toss = TossPayments(PAY.tossClientKey);
+      _widgets = toss.widgets({ customerKey: getCustomerKey() });
+    }
+    await _widgets.setAmount({ currency: 'KRW', value: PAY.price });
+    if (!_widgetsRendered) {
+      await _widgets.renderPaymentMethods({ selector: '#payment-methods', variantKey: 'DEFAULT' });
+      await _widgets.renderAgreement({ selector: '#payment-agreement', variantKey: 'AGREEMENT' });
+      _widgetsRendered = true;
+    }
+  } catch (e) {
+    closePaymentModal();
+    alert('결제위젯을 불러오지 못했어요: ' + ((e && e.message) || e));
+    return;
+  }
+  const payBtn = document.getElementById('pay-submit');
+  payBtn.disabled = false;
+  payBtn.onclick = async () => {
+    payBtn.disabled = true;
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('pendingOrder'));
+      await _widgets.requestPayment({
+        orderId: pending.orderId,
+        orderName: PAY.orderName,
+        successUrl: location.origin + '/pay/success.html',
+        failUrl: location.origin + '/pay/fail.html',
+      });
+    } catch (e) {
+      payBtn.disabled = false;
+      alert('결제를 시작하지 못했어요: ' + ((e && e.message) || e));
+    }
+  };
 }
+
+// 결제 모달 닫기 (✕ / 배경 클릭)
+document.getElementById('pay-close')?.addEventListener('click', closePaymentModal);
+document.getElementById('pay-backdrop')?.addEventListener('click', closePaymentModal);
 
 function activateTab(name) {
   const btn = document.querySelector('.tab[data-tab="' + name + '"]');
@@ -320,14 +363,10 @@ sajuForm.addEventListener('submit', async (e) => {
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
     } else if (PAY.payEnabled) {
-      // 결제 활성: 결제창을 열고, 성공 시 success 페이지에서 이어서 생성
-      sajuResult.innerHTML = loadingHTML('결제창을 여는 중… 💳');
-      try {
-        await startPayment('saju', body);
-      } catch (e) {
-        sajuResult.innerHTML = `<div class="err">⚠️ 결제를 시작하지 못했어요: ${escapeHtml((e && e.message) || e)}</div>`;
-        btn.disabled = false;
-      }
+      // 결제 활성: 결제위젯 모달을 열고, 성공 시 success 페이지에서 이어서 생성
+      sajuResult.classList.add('hidden');
+      await openPaymentWidget('saju', body);
+      btn.disabled = false;
       return; // 결제 후 success.html → 복귀하여 생성됨
     } else {
       // 결제 비활성(로컬/키만 설정): 바로 생성

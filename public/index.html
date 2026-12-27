@@ -214,6 +214,20 @@
     </footer>
   </main>
 
+  <!-- 토스 결제위젯 모달 -->
+  <div id="pay-modal" class="pay-modal hidden">
+    <div class="pay-backdrop" id="pay-backdrop"></div>
+    <div class="pay-sheet">
+      <button id="pay-close" class="pay-close" aria-label="닫기">✕</button>
+      <h3 class="pay-title">⭐ 프리미엄 리포트 결제</h3>
+      <p class="pay-desc">사주랩 프리미엄 AI 리포트 · <b id="pay-price">4,900원</b></p>
+      <div id="payment-methods"></div>
+      <div id="payment-agreement"></div>
+      <button id="pay-submit" class="go pay-submit">결제하고 리포트 받기</button>
+      <p class="pay-note">🔒 토스페이먼츠 안전결제 · 테스트 모드</p>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
