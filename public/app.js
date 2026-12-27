@@ -90,7 +90,7 @@ function activateTab(name) {
 async function runPremiumSaju(body) {
   const box = document.getElementById('saju-result');
   box.classList.remove('hidden');
-  box.innerHTML = loadingHTML('AI가 당신만의 리포트를 작성하는 중… 🔮');
+  box.innerHTML = loadingHTML('당신만의 리포트를 작성하는 중… 🔮');
   try {
     const reading = await streamRun('/api/saju', body, {
       onMeta: (m) => { box.innerHTML = renderSaju({ ...m, reading: '' }); markWriting(box); },
