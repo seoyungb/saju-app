@@ -1,0 +1,16 @@
+# Render.com 배포 설정 (무료 플랜)
+# 1) GitHub에 이 폴더를 올리고  2) Render에서 "New + > Blueprint"로 이 저장소를 선택하면 자동 배포됩니다.
+# 참고: 무료 호스트에는 claude 실행파일이 없어 AI(프리미엄/타로/궁합) 풀이는 안내 메시지가 뜹니다.
+#       무료 요약(규칙기반)은 정상 동작합니다. AI까지 쓰려면 본인 PC에서 터널로 열거나 Phase 3(API 전환)이 필요합니다.
+services:
+  - type: web
+    name: saju-app
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: PREMIUM
+        value: "on"

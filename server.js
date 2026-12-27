@@ -1,0 +1,151 @@
+'use strict';
+const path = require('node:path');
+const express = require('express');
+const { computeSaju, nameElements } = require('./lib/saju');
+const { drawCards, FOCUS_LABELS } = require('./lib/tarot');
+const { buildSajuPrompt, buildTarotPrompt, buildGunghapPrompt } = require('./lib/prompts');
+const { buildFreeReading } = require('./lib/freeReading');
+const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable } = require('./lib/claude');
+
+const app = express();
+const PORT = process.env.PORT || 5178;
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, premium: isPremiumAvailable(), claudeBin: getClaudeBin() });
+});
+
+// 사주 풀이
+app.post('/api/saju', async (req, res) => {
+  try {
+    const saju = computeSaju(req.body || {});
+    const name = sanitizeName(req.body && req.body.name);
+    const nameInfo = nameElements(name);
+    const mbti = sanitizeMbti(req.body && req.body.mbti);
+    const mode = (req.body && req.body.mode) === 'newyear2027' ? 'newyear2027' : 'general';
+    const prompt = buildSajuPrompt(saju, { mbti, mode, name, nameInfo });
+    const send = sse(res);
+    send('meta', { saju, mbti, mode });
+    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    send('done', {});
+    res.end();
+  } catch (err) {
+    console.error('[saju]', err);
+    failSSE(res, err, '사주 계산 실패');
+  }
+});
+
+// 무료 사주 요약 (AI 미사용 · 규칙기반 · 즉시 응답)
+app.post('/api/saju-free', (req, res) => {
+  try {
+    const saju = computeSaju(req.body || {});
+    const name = sanitizeName(req.body && req.body.name);
+    const nameInfo = nameElements(name);
+    const reading = buildFreeReading(saju, { name, nameInfo });
+    res.json({ ok: true, saju, reading, tier: 'free' });
+  } catch (err) {
+    console.error('[saju-free]', err);
+    res.status(400).json({ ok: false, error: err.message || '사주 계산 실패' });
+  }
+});
+
+// 오늘의 타로
+app.post('/api/taro', async (req, res) => {
+  try {
+    const allowed = ['total', 'love', 'money', 'work', 'newyear'];
+    const reqFocus = req.body && req.body.focus;
+    const focus = allowed.includes(reqFocus) ? reqFocus : 'total';
+    const focusLabel = FOCUS_LABELS[focus];
+    const isNewyear = focus === 'newyear';
+    const positions = isNewyear ? ['상반기', '하반기', '한 해 전략'] : ['과거', '현재', '미래'];
+    const cards = drawCards(3).map((c, i) => ({ ...c, position: positions[i] }));
+    const prompt = buildTarotPrompt(cards, focusLabel, true, isNewyear ? 'newyear' : 'default');
+    const send = sse(res);
+    send('meta', { focus, focusLabel, cards });
+    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    send('done', {});
+    res.end();
+  } catch (err) {
+    console.error('[taro]', err);
+    failSSE(res, err, '타로 리딩 실패');
+  }
+});
+
+// 오늘의 카드 (단일 카드)
+app.post('/api/daily', async (req, res) => {
+  try {
+    const cards = drawCards(1).map((c) => ({ ...c, position: '오늘의 카드' }));
+    const prompt = buildTarotPrompt(cards, '오늘의 운세', false);
+    const send = sse(res);
+    send('meta', { cards });
+    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    send('done', {});
+    res.end();
+  } catch (err) {
+    console.error('[daily]', err);
+    failSSE(res, err, '오늘의 카드 실패');
+  }
+});
+
+// 궁합
+app.post('/api/gunghap', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const a = computeSaju(body.a || {});
+    const b = computeSaju(body.b || {});
+    const relation = typeof body.relation === 'string' ? body.relation.slice(0, 20) : '연인';
+    const mbtiA = sanitizeMbti(body.a && body.a.mbti);
+    const mbtiB = sanitizeMbti(body.b && body.b.mbti);
+    const nameA = sanitizeName(body.a && body.a.name);
+    const nameB = sanitizeName(body.b && body.b.name);
+    const nameInfoA = nameElements(nameA);
+    const nameInfoB = nameElements(nameB);
+    const prompt = buildGunghapPrompt(a, b, { relation, mbtiA, mbtiB, nameA, nameB, nameInfoA, nameInfoB });
+    const send = sse(res);
+    send('meta', { a, b, relation, mbtiA, mbtiB });
+    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    send('done', {});
+    res.end();
+  } catch (err) {
+    console.error('[gunghap]', err);
+    failSSE(res, err, '궁합 계산 실패');
+  }
+});
+
+// SSE 스트리밍 헬퍼
+function sse(res) {
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (res.flushHeaders) res.flushHeaders();
+  return (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+function failSSE(res, err, fallback) {
+  const msg = (err && err.message) || fallback;
+  if (!res.headersSent) {
+    res.status(400).json({ ok: false, error: msg });
+  } else {
+    try { res.write(`event: error\ndata: ${JSON.stringify({ error: msg })}\n\n`); } catch {}
+    res.end();
+  }
+}
+
+function sanitizeMbti(v) {
+  if (typeof v !== 'string') return null;
+  const m = v.trim().toUpperCase();
+  return /^[EI][NS][TF][JP]$/.test(m) ? m : null;
+}
+
+function sanitizeName(v) {
+  if (typeof v !== 'string') return null;
+  const n = v.trim().replace(/[\r\n]/g, ' ').slice(0, 20);
+  return n || null;
+}
+
+app.listen(PORT, () => {
+  console.log(`\n🔮 사주 웹앱 실행 중 → http://localhost:${PORT}`);
+  console.log(`   claude 실행파일: ${getClaudeBin()}\n`);
+});
