@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>결제 확인 중…</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="stars"></div>
+  <main class="app" style="max-width:520px;margin:0 auto;padding:40px 18px;text-align:center">
+    <h1 style="font-size:22px">💳 결제 확인 중…</h1>
+    <p id="msg" style="color:#b7b0d0;line-height:1.7">잠시만 기다려 주세요. 결제를 승인하고 리포트를 준비하고 있어요.</p>
+    <div id="spin" style="font-size:36px;margin:24px 0">🔮</div>
+    <a id="home" href="/" style="display:none;color:#f3cf6b">← 홈으로 돌아가기</a>
+  </main>
+  <script>
+    (async function () {
+      const q = new URLSearchParams(location.search);
+      const paymentKey = q.get('paymentKey');
+      const orderId = q.get('orderId');
+      const amount = q.get('amount');
+      const msg = document.getElementById('msg');
+      const home = document.getElementById('home');
+      function fail(text) {
+        document.getElementById('spin').textContent = '⚠️';
+        msg.textContent = text;
+        home.style.display = 'inline-block';
+      }
+      if (!paymentKey || !orderId || !amount) { fail('결제 정보가 올바르지 않아요.'); return; }
+      try {
+        const res = await fetch('/api/payment/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentKey, orderId, amount: Number(amount) }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.unlockToken) {
+          fail('결제 승인에 실패했어요: ' + (data.message || res.status));
+          return;
+        }
+        // 승인 성공 → 토큰 저장 후 홈으로 복귀하면 자동으로 리포트가 생성돼요
+        sessionStorage.setItem('unlockToken', data.unlockToken);
+        document.getElementById('spin').textContent = '✅';
+        msg.textContent = '결제 완료! 리포트를 생성하러 이동할게요…';
+        setTimeout(() => { location.href = '/'; }, 800);
+      } catch (e) {
+        fail('결제 확인 중 오류가 났어요: ' + (e && e.message));
+      }
+    })();
+  </script>
+</body>
+</html>

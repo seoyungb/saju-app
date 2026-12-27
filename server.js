@@ -6,7 +6,9 @@ const { drawCards, FOCUS_LABELS } = require('./lib/tarot');
 const { buildSajuPrompt, buildTarotPrompt, buildGunghapPrompt } = require('./lib/prompts');
 const { buildFreeReading } = require('./lib/freeReading');
 const { buildFreeTarot } = require('./lib/freeTarot');
+const { buildFreeGunghap } = require('./lib/freeGunghap');
 const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable, hasAiRuntime } = require('./lib/claude');
+const { clientKey, isPayEnabled, price, orderName, confirmPayment, redeemUnlock } = require('./lib/payments');
 
 const app = express();
 const PORT = process.env.PORT || 5178;
@@ -18,9 +20,42 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, premium: isPremiumAvailable(), claudeBin: getClaudeBin() });
 });
 
-// 사주 풀이
+// 프론트 결제 설정 (클라이언트 키는 공개용). 시크릿 키는 절대 내려보내지 않음.
+app.get('/api/config', (req, res) => {
+  res.json({
+    payEnabled: isPayEnabled(),
+    tossClientKey: clientKey(),
+    price: price(),
+    orderName: orderName(),
+  });
+});
+
+// 토스 결제 승인 → 성공 시 1회용 unlockToken 발급
+app.post('/api/payment/confirm', async (req, res) => {
+  try {
+    const { paymentKey, orderId, amount } = req.body || {};
+    // 금액 위변조 방지: 서버가 정한 가격과 일치해야 함
+    if (Number(amount) !== price()) {
+      return res.status(400).json({ ok: false, message: '결제 금액이 올바르지 않습니다.' });
+    }
+    const result = await confirmPayment({ paymentKey, orderId, amount });
+    res.json({ ok: true, unlockToken: result.unlockToken });
+  } catch (err) {
+    console.error('[payment/confirm]', err.message);
+    res.status(400).json({ ok: false, message: err.message || '결제 승인 실패' });
+  }
+});
+
+// 사주 풀이 (프리미엄 AI) — 결제 활성 시 유효한 unlockToken 필요
 app.post('/api/saju', async (req, res) => {
   try {
+    // 결제 게이트: 토스가 설정되어 있으면 결제 완료(unlockToken) 없이는 거부
+    if (isPayEnabled()) {
+      const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
+      if (!redeemUnlock(token)) {
+        return res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄 리포트는 결제 후 이용할 수 있어요.' });
+      }
+    }
     const saju = computeSaju(req.body || {});
     const name = sanitizeName(req.body && req.body.name);
     const nameInfo = nameElements(name);
@@ -123,7 +158,15 @@ app.post('/api/gunghap', async (req, res) => {
     const prompt = buildGunghapPrompt(a, b, { relation, mbtiA, mbtiB, nameA, nameB, nameInfoA, nameInfoB });
     const send = sse(res);
     send('meta', { a, b, relation, mbtiA, mbtiB });
-    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    if (hasAiRuntime()) {
+      try {
+        await runClaudeStream(prompt, {}, (t) => send('delta', t));
+      } catch (e) {
+        send('delta', buildFreeGunghap(a, b, { relation, mbtiA, mbtiB, nameA, nameB }));
+      }
+    } else {
+      send('delta', buildFreeGunghap(a, b, { relation, mbtiA, mbtiB, nameA, nameB }));
+    }
     send('done', {});
     res.end();
   } catch (err) {

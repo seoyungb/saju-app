@@ -14,6 +14,51 @@ const minOptions = '<option value="">분</option>' + Array.from({ length: 12 }, 
 document.querySelectorAll('.hour-sel').forEach((el) => (el.innerHTML = hourOptions));
 document.querySelectorAll('.min-sel').forEach((el) => (el.innerHTML = minOptions));
 
+// ---- 결제(토스페이먼츠) ----
+let PAY = { payEnabled: false, tossClientKey: '', price: 2900, orderName: '프리미엄 리포트' };
+fetch('/api/config').then((r) => r.json()).then((c) => { PAY = c; }).catch(() => {});
+
+function newOrderId(prefix) {
+  return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+// 결제창 열기 → 성공 시 /pay/success.html 로 리다이렉트되어 이어짐
+async function startPayment(kind, payload) {
+  const orderId = newOrderId(kind);
+  sessionStorage.setItem('pendingOrder', JSON.stringify({ kind, orderId, payload, price: PAY.price }));
+  const toss = TossPayments(PAY.tossClientKey);
+  const payment = toss.payment({ customerKey: TossPayments.ANONYMOUS });
+  await payment.requestPayment({
+    method: 'CARD',
+    amount: { currency: 'KRW', value: PAY.price },
+    orderId,
+    orderName: PAY.orderName,
+    successUrl: location.origin + '/pay/success.html',
+    failUrl: location.origin + '/pay/fail.html',
+  });
+}
+
+function activateTab(name) {
+  const btn = document.querySelector('.tab[data-tab="' + name + '"]');
+  if (btn) btn.click();
+}
+
+// 프리미엄 사주 생성 (결제 완료 후 또는 결제 비활성 시 직접)
+async function runPremiumSaju(body) {
+  const box = document.getElementById('saju-result');
+  box.classList.remove('hidden');
+  box.innerHTML = loadingHTML('AI가 당신만의 리포트를 작성하는 중… 🔮');
+  try {
+    const reading = await streamRun('/api/saju', body, {
+      onMeta: (m) => { box.innerHTML = renderSaju({ ...m, reading: '' }); markWriting(box); },
+      onDelta: (acc) => { const el = box.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
+    });
+    wireActions(box, reading, '사주리포트.png');
+  } catch (err) {
+    box.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
+  }
+}
+
 // ---- 탭 ----
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -75,7 +120,7 @@ async function streamRun(url, body, { onMeta, onDelta } = {}) {
   });
   if (!res.ok) {
     let msg = '요청 실패';
-    try { const j = await res.json(); if (j && j.error) msg = j.error; } catch {}
+    try { const j = await res.json(); if (j && (j.message || j.error)) msg = j.message || j.error; } catch {}
     throw new Error(msg);
   }
   const reader = res.body.getReader();
@@ -274,13 +319,19 @@ sajuForm.addEventListener('submit', async (e) => {
       const data = await postJSON('/api/saju-free', body);
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
+    } else if (PAY.payEnabled) {
+      // 결제 활성: 결제창을 열고, 성공 시 success 페이지에서 이어서 생성
+      sajuResult.innerHTML = loadingHTML('결제창을 여는 중… 💳');
+      try {
+        await startPayment('saju', body);
+      } catch (e) {
+        sajuResult.innerHTML = `<div class="err">⚠️ 결제를 시작하지 못했어요: ${escapeHtml((e && e.message) || e)}</div>`;
+        btn.disabled = false;
+      }
+      return; // 결제 후 success.html → 복귀하여 생성됨
     } else {
-      sajuResult.innerHTML = loadingHTML('원국을 세우고 전략을 뽑는 중… 🔮');
-      const reading = await streamRun('/api/saju', body, {
-        onMeta: (m) => { sajuResult.innerHTML = renderSaju({ ...m, reading: '' }); markWriting(sajuResult); },
-        onDelta: (acc) => { const el = sajuResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
-      });
-      wireActions(sajuResult, reading, '사주리포트.png');
+      // 결제 비활성(로컬/키만 설정): 바로 생성
+      await runPremiumSaju(body);
     }
   } catch (err) {
     sajuResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
@@ -565,3 +616,18 @@ gunghapForm.addEventListener('submit', async (e) => {
     btn.disabled = false;
   }
 });
+
+// ---- 결제 완료 후 복귀: 프리미엄 생성 이어가기 ----
+(function resumeAfterPayment() {
+  const token = sessionStorage.getItem('unlockToken');
+  const raw = sessionStorage.getItem('pendingOrder');
+  if (!token || !raw) return;
+  sessionStorage.removeItem('unlockToken');
+  sessionStorage.removeItem('pendingOrder');
+  let pending;
+  try { pending = JSON.parse(raw); } catch { return; }
+  if (pending && pending.kind === 'saju' && pending.payload) {
+    activateTab('saju');
+    runPremiumSaju({ ...pending.payload, unlockToken: token });
+  }
+})();

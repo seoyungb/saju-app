@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>결제 실패</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="stars"></div>
+  <main class="app" style="max-width:520px;margin:0 auto;padding:40px 18px;text-align:center">
+    <div style="font-size:36px;margin:12px 0">😢</div>
+    <h1 style="font-size:22px">결제가 완료되지 않았어요</h1>
+    <p id="msg" style="color:#b7b0d0;line-height:1.7">결제가 취소되었거나 실패했어요. 다시 시도해 주세요.</p>
+    <a href="/" style="display:inline-block;margin-top:12px;color:#f3cf6b">← 홈으로 돌아가기</a>
+  </main>
+  <script>
+    var q = new URLSearchParams(location.search);
+    var code = q.get('code'); var message = q.get('message');
+    if (message) document.getElementById('msg').textContent = decodeURIComponent(message) + (code ? ' (' + code + ')' : '');
+  </script>
+</body>
+</html>
