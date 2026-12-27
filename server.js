@@ -5,7 +5,8 @@ const { computeSaju, nameElements } = require('./lib/saju');
 const { drawCards, FOCUS_LABELS } = require('./lib/tarot');
 const { buildSajuPrompt, buildTarotPrompt, buildGunghapPrompt } = require('./lib/prompts');
 const { buildFreeReading } = require('./lib/freeReading');
-const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable } = require('./lib/claude');
+const { buildFreeTarot } = require('./lib/freeTarot');
+const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable, hasAiRuntime } = require('./lib/claude');
 
 const app = express();
 const PORT = process.env.PORT || 5178;
@@ -65,7 +66,15 @@ app.post('/api/taro', async (req, res) => {
     const prompt = buildTarotPrompt(cards, focusLabel, true, isNewyear ? 'newyear' : 'default');
     const send = sse(res);
     send('meta', { focus, focusLabel, cards });
-    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    if (hasAiRuntime()) {
+      try {
+        await runClaudeStream(prompt, {}, (t) => send('delta', t));
+      } catch (e) {
+        send('delta', buildFreeTarot(cards, focusLabel)); // AI 실패 → 무료 해석
+      }
+    } else {
+      send('delta', buildFreeTarot(cards, focusLabel)); // AI 환경 없음 → 무료 해석
+    }
     send('done', {});
     res.end();
   } catch (err) {
@@ -81,7 +90,15 @@ app.post('/api/daily', async (req, res) => {
     const prompt = buildTarotPrompt(cards, '오늘의 운세', false);
     const send = sse(res);
     send('meta', { cards });
-    await runClaudeStream(prompt, {}, (t) => send('delta', t));
+    if (hasAiRuntime()) {
+      try {
+        await runClaudeStream(prompt, {}, (t) => send('delta', t));
+      } catch (e) {
+        send('delta', buildFreeTarot(cards, '오늘의 운세'));
+      }
+    } else {
+      send('delta', buildFreeTarot(cards, '오늘의 운세'));
+    }
     send('done', {});
     res.end();
   } catch (err) {
