@@ -127,6 +127,8 @@ input:focus, select:focus { outline: none; border-color: var(--accent); box-shad
 .reading ul { margin: 8px 0; padding-left: 20px; }
 .reading li { line-height: 1.7; margin: 4px 0; }
 .reading strong { color: var(--gold); }
+hr.rdiv, .reading hr { border: none; border-top: 1px solid var(--line); margin: 18px 0; opacity: .75; }
+.reading em, .reading i { color: var(--muted); font-style: italic; }
 
 /* 타로 부채꼴 선택 */
 .fan-guide { text-align: center; color: var(--muted); font-size: 14px; margin: 2px 0 6px; }

@@ -17,9 +17,9 @@
   <script>
     (async function () {
       const q = new URLSearchParams(location.search);
-      const paymentKey = q.get('paymentKey');
-      const orderId = q.get('orderId');
-      const amount = q.get('amount');
+      const paymentId = q.get('paymentId');
+      const code = q.get('code');       // 있으면 결제 실패/취소
+      const message = q.get('message');
       const msg = document.getElementById('msg');
       const home = document.getElementById('home');
       function fail(text) {
@@ -27,12 +27,13 @@
         msg.textContent = text;
         home.style.display = 'inline-block';
       }
-      if (!paymentKey || !orderId || !amount) { fail('결제 정보가 올바르지 않아요.'); return; }
+      if (code) { fail('결제가 완료되지 않았어요: ' + (message || code)); return; }
+      if (!paymentId) { fail('결제 정보가 올바르지 않아요.'); return; }
       try {
         const res = await fetch('/api/payment/confirm', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ paymentKey, orderId, amount: Number(amount) }),
+          body: JSON.stringify({ paymentId }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok || !data.unlockToken) {

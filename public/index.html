@@ -21,7 +21,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="https://js.tosspayments.com/v2/standard"></script>
+  <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 </head>
 <body>
   <div class="stars"></div>
@@ -66,6 +66,12 @@
               <option value="general">종합 리포트 (성격·연애·일·재물)</option>
               <option value="newyear2027">2027 신년운세 (분기별 전략)</option>
             </select>
+          </label>
+          <label>이메일 <span class="req">*</span> <small>(결제 영수증·환불 안내용)</small>
+            <input type="email" name="buyerEmail" placeholder="example@email.com" autocomplete="email" />
+          </label>
+          <label>휴대폰 <span class="req">*</span> <small>(결제 승인·알림용)</small>
+            <input type="tel" name="buyerPhone" placeholder="01012345678" autocomplete="tel" inputmode="numeric" />
           </label>
         </div>
         <div class="row">
@@ -228,20 +234,6 @@
       <!-- 전자상거래 하단 사업자정보(상호·대표자·사업자등록번호·통신판매업신고·연락처)는 가맹 신청 후 여기에 넣으세요. -->
     </footer>
   </main>
-
-  <!-- 토스 결제위젯 모달 -->
-  <div id="pay-modal" class="pay-modal hidden">
-    <div class="pay-backdrop" id="pay-backdrop"></div>
-    <div class="pay-sheet">
-      <button id="pay-close" class="pay-close" aria-label="닫기">✕</button>
-      <h3 class="pay-title">⭐ 프리미엄 리포트 결제</h3>
-      <p class="pay-desc">사주랩 프리미엄 리포트 · <b id="pay-price">4,900원</b></p>
-      <div id="payment-methods"></div>
-      <div id="payment-agreement"></div>
-      <button id="pay-submit" class="go pay-submit">결제하고 리포트 받기</button>
-      <p class="pay-note">🔒 토스페이먼츠 안전결제 · 테스트 모드</p>
-    </div>
-  </div>
 
   <script src="app.js"></script>
 </body>

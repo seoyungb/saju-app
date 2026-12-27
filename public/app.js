@@ -14,72 +14,61 @@ const minOptions = '<option value="">분</option>' + Array.from({ length: 12 }, 
 document.querySelectorAll('.hour-sel').forEach((el) => (el.innerHTML = hourOptions));
 document.querySelectorAll('.min-sel').forEach((el) => (el.innerHTML = minOptions));
 
-// ---- 결제(토스페이먼츠) ----
-let PAY = { payEnabled: false, tossClientKey: '', price: 2900, orderName: '프리미엄 리포트' };
+// ---- 결제(포트원 PortOne V2) ----
+let PAY = { payEnabled: false, portOneStoreId: '', portOneChannelKey: '', price: 4900, orderName: '프리미엄 리포트' };
 fetch('/api/config').then((r) => r.json()).then((c) => { PAY = c; }).catch(() => {});
 
 function newOrderId(prefix) {
   return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
 }
 
-// ---- 토스 결제위젯 ----
-let _widgets = null;
-let _widgetsRendered = false;
-function getCustomerKey() {
-  let k = localStorage.getItem('sajurab_ck');
-  if (!k) { k = 'ck_' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('sajurab_ck', k); }
-  return k;
-}
-function closePaymentModal() {
-  const m = document.getElementById('pay-modal');
-  if (m) m.classList.add('hidden');
-}
-// 결제위젯 모달 열기 → 성공 시 /pay/success.html 로 리다이렉트되어 이어짐
-async function openPaymentWidget(kind, payload) {
+// 포트원 결제 요청 → PC는 팝업(프로미스 반환), 모바일은 /pay/success.html 로 리다이렉트되어 이어짐
+async function openPortOnePayment(kind, payload, customer) {
+  if (!window.PortOne) { alert('결제 모듈을 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'); return; }
   const orderId = newOrderId(kind);
   sessionStorage.setItem('pendingOrder', JSON.stringify({ kind, orderId, payload, price: PAY.price }));
-  const modal = document.getElementById('pay-modal');
-  const priceEl = document.getElementById('pay-price');
-  if (priceEl) priceEl.textContent = (PAY.price || 0).toLocaleString() + '원';
-  modal.classList.remove('hidden');
+  let rsp;
   try {
-    if (!_widgets) {
-      const toss = TossPayments(PAY.tossClientKey);
-      _widgets = toss.widgets({ customerKey: getCustomerKey() });
-    }
-    await _widgets.setAmount({ currency: 'KRW', value: PAY.price });
-    if (!_widgetsRendered) {
-      await _widgets.renderPaymentMethods({ selector: '#payment-methods', variantKey: 'DEFAULT' });
-      await _widgets.renderAgreement({ selector: '#payment-agreement', variantKey: 'AGREEMENT' });
-      _widgetsRendered = true;
-    }
+    rsp = await PortOne.requestPayment({
+      storeId: PAY.portOneStoreId,
+      channelKey: PAY.portOneChannelKey,
+      paymentId: orderId,
+      orderName: PAY.orderName,
+      totalAmount: PAY.price,
+      currency: 'CURRENCY_KRW',
+      payMethod: 'CARD',
+      customer: customer ? { fullName: customer.fullName, email: customer.email, phoneNumber: customer.phoneNumber } : undefined,
+      redirectUrl: location.origin + '/pay/success.html',
+    });
   } catch (e) {
-    closePaymentModal();
-    alert('결제위젯을 불러오지 못했어요: ' + ((e && e.message) || e));
+    alert('결제를 시작하지 못했어요: ' + ((e && e.message) || e));
     return;
   }
-  const payBtn = document.getElementById('pay-submit');
-  payBtn.disabled = false;
-  payBtn.onclick = async () => {
-    payBtn.disabled = true;
-    try {
-      const pending = JSON.parse(sessionStorage.getItem('pendingOrder'));
-      await _widgets.requestPayment({
-        orderId: pending.orderId,
-        orderName: PAY.orderName,
-        successUrl: location.origin + '/pay/success.html',
-        failUrl: location.origin + '/pay/fail.html',
-      });
-    } catch (e) {
-      payBtn.disabled = false;
-      alert('결제를 시작하지 못했어요: ' + ((e && e.message) || e));
+  // 모바일 리다이렉트면 여기 도달 전 페이지가 이동함. PC 팝업이면 rsp 로 결과가 돌아옴.
+  if (!rsp) return;
+  if (rsp.code != null) {
+    if (!/취소|cancel/i.test((rsp.message || '') + (rsp.code || ''))) {
+      alert('결제 실패: ' + (rsp.message || rsp.code));
     }
-  };
+    return;
+  }
+  // 결제창에서 승인됨 → 서버에서 포트원 조회로 검증
+  try {
+    const res = await fetch('/api/payment/confirm', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentId: rsp.paymentId || orderId }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok || !data.unlockToken) {
+      alert('결제 승인 확인에 실패했어요: ' + (data.message || res.status));
+      return;
+    }
+    sessionStorage.removeItem('pendingOrder');
+    if (kind === 'saju') runPremiumSaju({ ...payload, unlockToken: data.unlockToken });
+  } catch (e) {
+    alert('결제 확인 중 오류가 났어요: ' + ((e && e.message) || e));
+  }
 }
-
-// 결제 모달 닫기 (✕ / 배경 클릭)
-document.getElementById('pay-close')?.addEventListener('click', closePaymentModal);
-document.getElementById('pay-backdrop')?.addEventListener('click', closePaymentModal);
 
 function activateTab(name) {
   const btn = document.querySelector('.tab[data-tab="' + name + '"]');
@@ -124,7 +113,9 @@ function escapeHtml(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 function inline(s) {
-  return escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  return escapeHtml(s)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
 }
 function mdToHtml(md) {
   const lines = (md || '').split('\n');
@@ -138,6 +129,7 @@ function mdToHtml(md) {
     if ((m = line.match(/^###\s+(.*)/))) { closeList(); html += `<h3>${inline(m[1])}</h3>`; }
     else if ((m = line.match(/^##\s+(.*)/))) { closeList(); html += `<h2>${inline(m[1])}</h2>`; }
     else if ((m = line.match(/^#\s+(.*)/))) { closeList(); html += `<h2>${inline(m[1])}</h2>`; }
+    else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { closeList(); html += '<hr class="rdiv" />'; }
     else if ((m = line.match(/^\s*[-*•]\s+(.*)/))) {
       if (!inList) { html += '<ul>'; inList = true; }
       html += `<li>${inline(m[1])}</li>`;
@@ -375,11 +367,19 @@ sajuForm.addEventListener('submit', async (e) => {
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
     } else if (PAY.payEnabled) {
-      // 결제 활성: 결제위젯 모달을 열고, 성공 시 success 페이지에서 이어서 생성
+      // 결제 활성: 구매자 정보 확인 후 포트원 결제창 열기 (이니시스는 이메일 필수)
+      const email = (fd.buyerEmail || '').trim();
+      const phone = (fd.buyerPhone || '').replace(/[^0-9]/g, '');
+      if (!email || !phone) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('결제를 위해 이메일과 휴대폰 번호를 입력해 주세요. (영수증·결제 승인용)'); return; }
+      const customer = {
+        fullName: (fd.name || '').trim() || '사주랩 고객',
+        email,
+        phoneNumber: phone,
+      };
       sajuResult.classList.add('hidden');
-      await openPaymentWidget('saju', body);
+      await openPortOnePayment('saju', body, customer);
       btn.disabled = false;
-      return; // 결제 후 success.html → 복귀하여 생성됨
+      return; // PC는 즉시 이어서 생성 / 모바일은 success.html → 복귀하여 생성됨
     } else {
       // 결제 비활성(로컬/키만 설정): 바로 생성
       await runPremiumSaju(body);

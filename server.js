@@ -8,7 +8,7 @@ const { buildFreeReading } = require('./lib/freeReading');
 const { buildFreeTarot } = require('./lib/freeTarot');
 const { buildFreeGunghap } = require('./lib/freeGunghap');
 const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable, hasAiRuntime } = require('./lib/claude');
-const { clientKey, isPayEnabled, price, orderName, confirmPayment, redeemUnlock } = require('./lib/payments');
+const { storeId, channelKey, isPayEnabled, price, orderName, verifyPayment, redeemUnlock } = require('./lib/payments');
 
 const app = express();
 const PORT = process.env.PORT || 5178;
@@ -21,29 +21,26 @@ app.get('/api/health', (req, res) => {
   res.json({ ok: true, premium: hasAiRuntime(), premiumFlag: isPremiumAvailable(), claudeBin: getClaudeBin() });
 });
 
-// 프론트 결제 설정 (클라이언트 키는 공개용). 시크릿 키는 절대 내려보내지 않음.
+// 프론트 결제 설정 (상점·채널 키는 공개용). API Secret 은 절대 내려보내지 않음.
 app.get('/api/config', (req, res) => {
   res.json({
     payEnabled: isPayEnabled(),
-    tossClientKey: clientKey(),
+    portOneStoreId: storeId(),
+    portOneChannelKey: channelKey(),
     price: price(),
     orderName: orderName(),
   });
 });
 
-// 토스 결제 승인 → 성공 시 1회용 unlockToken 발급
+// 포트원 결제 검증 → 성공 시 1회용 unlockToken 발급 (금액 검증은 서버에서 수행)
 app.post('/api/payment/confirm', async (req, res) => {
   try {
-    const { paymentKey, orderId, amount } = req.body || {};
-    // 금액 위변조 방지: 서버가 정한 가격과 일치해야 함
-    if (Number(amount) !== price()) {
-      return res.status(400).json({ ok: false, message: '결제 금액이 올바르지 않습니다.' });
-    }
-    const result = await confirmPayment({ paymentKey, orderId, amount });
+    const { paymentId } = req.body || {};
+    const result = await verifyPayment({ paymentId });
     res.json({ ok: true, unlockToken: result.unlockToken });
   } catch (err) {
     console.error('[payment/confirm]', err.message);
-    res.status(400).json({ ok: false, message: err.message || '결제 승인 실패' });
+    res.status(400).json({ ok: false, message: err.message || '결제 검증 실패' });
   }
 });
 
