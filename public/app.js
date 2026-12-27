@@ -332,6 +332,18 @@ function syncTier() {
 }
 if (tierSel) { tierSel.addEventListener('change', syncTier); syncTier(); }
 
+// 무료 베타: AI/프리미엄 미가용 환경(라이브)에서는 프리미엄 옵션을 숨기고 무료로 고정
+fetch('/api/health').then((r) => r.json()).then((h) => {
+  if (h && h.premium === false && tierSel) {
+    const opt = tierSel.querySelector('option[value="premium"]');
+    if (opt) opt.remove();
+    tierSel.value = 'free';
+    syncTier();
+    const note = document.getElementById('premium-soon');
+    if (note) note.style.display = '';
+  }
+}).catch(() => {});
+
 sajuForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = Object.fromEntries(new FormData(sajuForm).entries());

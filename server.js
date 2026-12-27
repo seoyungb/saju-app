@@ -17,7 +17,8 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, premium: isPremiumAvailable(), claudeBin: getClaudeBin() });
+  // premium: 실제로 AI 상세 리포트를 생성할 수 있는 환경인지 (무료 베타 시 라이브에선 false → 프런트가 프리미엄 숨김)
+  res.json({ ok: true, premium: hasAiRuntime(), premiumFlag: isPremiumAvailable(), claudeBin: getClaudeBin() });
 });
 
 // 프론트 결제 설정 (클라이언트 키는 공개용). 시크릿 키는 절대 내려보내지 않음.
