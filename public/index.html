@@ -75,6 +75,9 @@
           <label>휴대폰 <span class="req">*</span> <small>(결제 승인·알림용)</small>
             <input type="tel" name="buyerPhone" placeholder="01012345678" autocomplete="tel" inputmode="numeric" />
           </label>
+          <label>요즘 제일 고민되는 것 <small>(선택 · 적을수록 콕 집어 풀이)</small>
+            <input type="text" name="concern" placeholder="예: 이직할지 말지 고민돼요" maxlength="100" autocomplete="off" />
+          </label>
         </div>
         <div class="row">
           <label>생년월일 <span class="req">*</span>
@@ -151,6 +154,11 @@
           </label>
           <p class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 리딩은 곧 오픈돼요 — 지금은 무료 해석을 즐겨보세요!</p>
         </div>
+        <div class="row premium-only" id="taro-premium-field" style="display:none">
+          <label>요즘 제일 고민되는 것 <small>(선택 · 프리미엄 전용 · 적을수록 콕 집어 풀이)</small>
+            <input type="text" name="concern" placeholder="예: 지금 이 사람과 계속 가도 될까요?" maxlength="100" autocomplete="off" />
+          </label>
+        </div>
         <button type="button" id="spread-btn" class="go">🎴 카드 펼치기</button>
       </form>
 
@@ -202,6 +210,11 @@
             </select>
           </label>
           <p class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 궁합은 곧 오픈돼요 — 지금은 무료 요약을 즐겨보세요!</p>
+        </div>
+        <div class="row premium-only" id="gunghap-premium-field" style="display:none">
+          <label>두 사람 관계에서 요즘 고민 <small>(선택 · 프리미엄 전용)</small>
+            <input type="text" name="concern" placeholder="예: 자꾸 싸우는데 저희 잘 맞는 걸까요?" maxlength="100" autocomplete="off" />
+          </label>
         </div>
         <div class="pair">
           <div class="person">

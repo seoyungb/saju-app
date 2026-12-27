@@ -60,7 +60,8 @@ app.post('/api/saju', async (req, res) => {
     const nameInfo = nameElements(name);
     const mbti = sanitizeMbti(req.body && req.body.mbti);
     const mode = (req.body && req.body.mode) === 'newyear2027' ? 'newyear2027' : 'general';
-    const prompt = buildSajuPrompt(saju, { mbti, mode, name, nameInfo });
+    const concern = req.body && req.body.concern;
+    const prompt = buildSajuPrompt(saju, { mbti, mode, name, nameInfo, concern });
     const send = sse(res);
     send('meta', { saju, mbti, mode });
     await runClaudeStream(prompt, {}, (t) => send('delta', t));
@@ -110,7 +111,8 @@ app.post('/api/taro', async (req, res) => {
     if (premium && !premiumGate(req, res)) return; // 402 응답됨
     const positions = isNewyear ? ['상반기', '하반기', '한 해 전략'] : ['과거', '현재', '미래'];
     const cards = drawCards(3).map((c, i) => ({ ...c, position: positions[i] }));
-    const prompt = buildTarotPrompt(cards, focusLabel, true, isNewyear ? 'newyear' : 'default');
+    const concern = req.body && req.body.concern;
+    const prompt = buildTarotPrompt(cards, focusLabel, true, isNewyear ? 'newyear' : 'default', concern);
     const send = sse(res);
     send('meta', { focus, focusLabel, cards });
     if (premium && hasAiRuntime()) {
@@ -171,7 +173,8 @@ app.post('/api/gunghap', async (req, res) => {
     const nameB = sanitizeName(body.b && body.b.name);
     const nameInfoA = nameElements(nameA);
     const nameInfoB = nameElements(nameB);
-    const prompt = buildGunghapPrompt(a, b, { relation, mbtiA, mbtiB, nameA, nameB, nameInfoA, nameInfoB });
+    const concern = body.concern;
+    const prompt = buildGunghapPrompt(a, b, { relation, mbtiA, mbtiB, nameA, nameB, nameInfoA, nameInfoB, concern });
     const send = sse(res);
     send('meta', { a, b, relation, mbtiA, mbtiB });
     if (premium && hasAiRuntime()) {

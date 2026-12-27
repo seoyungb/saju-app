@@ -103,7 +103,7 @@ async function openPortOnePayment(kind, payload, customer) {
 function runPremiumByKind(kind, payload, unlockToken) {
   payload = payload || {};
   if (kind === 'saju') { activateTab('saju'); runPremiumSaju({ ...payload, unlockToken }); }
-  else if (kind === 'taro') { activateTab('taro'); runTaro(payload.focus || 'total', { premium: true, unlockToken }); }
+  else if (kind === 'taro') { activateTab('taro'); runTaro(payload.focus || 'total', { premium: true, unlockToken, concern: payload.concern }); }
   else if (kind === 'daily') { activateTab('daily'); runDaily({ premium: true, unlockToken }); }
   else if (kind === 'gunghap') { activateTab('gunghap'); runGunghap(payload, { premium: true, unlockToken }); }
 }
@@ -419,6 +419,21 @@ fetch('/api/health').then((r) => r.json()).then((h) => {
   }
 }).catch(() => {});
 
+// 타로·궁합: 프리미엄 선택 시에만 "요즘 고민" 입력칸 노출
+function wireTierPremiumFields() {
+  [['taro-form', 'taro-premium-field'], ['gunghap-form', 'gunghap-premium-field']].forEach(([formId, fieldId]) => {
+    const form = document.getElementById(formId);
+    const field = document.getElementById(fieldId);
+    if (!form || !field) return;
+    const sel = form.querySelector('[name=tier]');
+    if (!sel) return;
+    const sync = () => { field.style.display = sel.value === 'premium' ? '' : 'none'; };
+    sel.addEventListener('change', sync);
+    sync();
+  });
+}
+wireTierPremiumFields();
+
 sajuForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = Object.fromEntries(new FormData(sajuForm).entries());
@@ -438,6 +453,7 @@ sajuForm.addEventListener('submit', async (e) => {
     gender: fd.gender || undefined,
     mbti: fd.mbti || undefined,
     mode: fd.mode || 'general',
+    concern: fd.concern || undefined,
   };
   const tier = fd.tier || 'free';
   const btn = sajuForm.querySelector('.go');
@@ -594,8 +610,9 @@ function renderTaro(data) {
 async function submitTaro() {
   const focus = taroForm.querySelector('[name=focus]').value || 'total';
   const tier = (taroForm.querySelector('[name=tier]') || {}).value || 'free';
+  const concern = ((taroForm.querySelector('[name=concern]') || {}).value || '').trim() || undefined;
   if (tier === 'premium') {
-    const ok = await enterPremium('taro', { focus }, (tok) => { fanArea.classList.add('hidden'); runTaro(focus, { premium: true, unlockToken: tok }); });
+    const ok = await enterPremium('taro', { focus, concern }, (tok) => { fanArea.classList.add('hidden'); runTaro(focus, { premium: true, unlockToken: tok, concern }); });
     if (!ok) fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = ''));
     return; // PC 즉시 이어서 생성 / 모바일은 success.html 복귀
   }
@@ -607,7 +624,7 @@ function runTaro(focus, opts) {
   if (fanEl) fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = 'none'));
   taroResult.classList.remove('hidden');
   taroResult.innerHTML = loadingHTML(opts.premium ? '카드를 깊이 읽는 중… 🃏' : '카드의 흐름을 읽는 중… 🃏');
-  return streamRun('/api/taro', { focus, premium: !!opts.premium, unlockToken: opts.unlockToken }, {
+  return streamRun('/api/taro', { focus, premium: !!opts.premium, unlockToken: opts.unlockToken, concern: opts.concern }, {
     onMeta: (m) => {
       fanArea.classList.add('hidden');
       taroResult.innerHTML = renderTaro({ ...m, reading: '' });
@@ -772,7 +789,7 @@ const gunghapResult = document.getElementById('gunghap-result');
 gunghapForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = Object.fromEntries(new FormData(gunghapForm).entries());
-  const body = { relation: fd.relation || '연인', a: personBody(fd, 'a_'), b: personBody(fd, 'b_') };
+  const body = { relation: fd.relation || '연인', a: personBody(fd, 'a_'), b: personBody(fd, 'b_'), concern: (fd.concern || '').trim() || undefined };
   const tier = fd.tier || 'free';
   if (tier === 'premium') {
     await enterPremium('gunghap', body, (tok) => runGunghap(body, { premium: true, unlockToken: tok }));
