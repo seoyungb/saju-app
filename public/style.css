@@ -250,3 +250,12 @@ hr.rdiv, .reading hr { border: none; border-top: 1px solid var(--line); margin: 
   .reading h2 { font-size: 16px; }
   .reading h3 { font-size: 14.5px; }
 }
+
+/* 프리미엄 결제 구매자 정보 모달 */
+.modal-overlay{position:fixed;inset:0;background:rgba(10,8,20,.62);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+.modal-overlay.hidden{display:none}
+.modal-box{width:100%;max-width:380px;margin:0}
+.modal-box .row{margin-bottom:10px}
+.modal-actions{display:flex;gap:10px;margin-top:16px}
+.modal-actions .go{flex:1}
+.modal-actions .ghost{flex:0 0 auto}

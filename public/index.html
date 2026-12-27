@@ -58,7 +58,7 @@
               <option value="premium">⭐ 프리미엄 상세 (연애·금전·직업·조언·전략)</option>
             </select>
           </label>
-          <p id="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 리포트는 곧 오픈돼요 — 지금은 무료 요약을 즐겨보세요!</p>
+          <p id="premium-soon" class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 리포트는 곧 오픈돼요 — 지금은 무료 요약을 즐겨보세요!</p>
         </div>
         <div class="row" id="premium-row" style="display:none">
           <label>리포트 유형
@@ -140,6 +140,15 @@
             </select>
           </label>
         </div>
+        <div class="row">
+          <label>리딩 종류
+            <select name="tier">
+              <option value="free">🆓 무료 해석 (즉시 · 카드별 핵심+조언)</option>
+              <option value="premium">⭐ 프리미엄 상세 (내 상황에 맞춘 긴 풀이)</option>
+            </select>
+          </label>
+          <p class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 리딩은 곧 오픈돼요 — 지금은 무료 해석을 즐겨보세요!</p>
+        </div>
         <button type="button" id="spread-btn" class="go">🎴 카드 펼치기</button>
       </form>
 
@@ -157,6 +166,15 @@
       <div class="card" id="daily-intro">
         <div class="saju-head"><h2>🌙 오늘의 카드</h2><span class="tag" id="daily-date"></span></div>
         <p class="daily-desc">하루 한 장, 오늘의 운세. <b>같은 날엔 같은 카드</b>가 유지돼요.</p>
+        <div class="row">
+          <label>해석 종류
+            <select name="tier" id="daily-tier">
+              <option value="free">🆓 무료 해석 (즉시)</option>
+              <option value="premium">⭐ 프리미엄 상세 (오늘 하루 깊이 읽기)</option>
+            </select>
+          </label>
+          <p class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세는 곧 오픈돼요 — 지금은 무료 해석을 즐겨보세요!</p>
+        </div>
         <button type="button" id="daily-btn" class="go">🌙 오늘의 카드 뽑기</button>
       </div>
       <div id="daily-result" class="result hidden"></div>
@@ -175,6 +193,13 @@
               <option value="직장 동료">직장 동료</option>
             </select>
           </label>
+          <label>리포트 종류
+            <select name="tier">
+              <option value="free">🆓 무료 요약 (즉시 · 점수·핵심)</option>
+              <option value="premium">⭐ 프리미엄 상세 (두 사람 맞춤 긴 풀이)</option>
+            </select>
+          </label>
+          <p class="premium-soon" style="display:none;margin:6px 2px 0;color:#8a84a8;font-size:13px;">⭐ 프리미엄 상세 궁합은 곧 오픈돼요 — 지금은 무료 요약을 즐겨보세요!</p>
         </div>
         <div class="pair">
           <div class="person">
@@ -234,6 +259,21 @@
       <!-- 전자상거래 하단 사업자정보(상호·대표자·사업자등록번호·통신판매업신고·연락처)는 가맹 신청 후 여기에 넣으세요. -->
     </footer>
   </main>
+
+  <!-- 프리미엄 결제 구매자 정보 (공용) -->
+  <div id="buyer-modal" class="modal-overlay hidden">
+    <div class="modal-box card">
+      <h3 style="margin:0 0 4px">⭐ 프리미엄 결제</h3>
+      <p class="muted" style="margin:0 0 14px;font-size:13px;color:#8a84a8;">결제 영수증·승인 안내를 위해 필요해요. (한 번 입력하면 재사용돼요)</p>
+      <div class="row"><label>이름 <small>(선택)</small><input type="text" id="bm-name" placeholder="홍길동" maxlength="20" autocomplete="name" /></label></div>
+      <div class="row"><label>이메일 <span class="req">*</span><input type="email" id="bm-email" placeholder="example@email.com" autocomplete="email" /></label></div>
+      <div class="row"><label>휴대폰 <span class="req">*</span><input type="tel" id="bm-phone" placeholder="01012345678" autocomplete="tel" inputmode="numeric" /></label></div>
+      <div class="modal-actions">
+        <button type="button" id="bm-cancel" class="ghost">취소</button>
+        <button type="button" id="bm-ok" class="go">결제하기</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

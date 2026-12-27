@@ -64,10 +64,50 @@ async function openPortOnePayment(kind, payload, customer) {
       return;
     }
     sessionStorage.removeItem('pendingOrder');
-    if (kind === 'saju') runPremiumSaju({ ...payload, unlockToken: data.unlockToken });
+    runPremiumByKind(kind, payload, data.unlockToken);
   } catch (e) {
     alert('결제 확인 중 오류가 났어요: ' + ((e && e.message) || e));
   }
+}
+
+// 결제 완료(또는 결제 비활성)된 프리미엄을 종류별로 생성
+function runPremiumByKind(kind, payload, unlockToken) {
+  payload = payload || {};
+  if (kind === 'saju') { activateTab('saju'); runPremiumSaju({ ...payload, unlockToken }); }
+  else if (kind === 'taro') { activateTab('taro'); runTaro(payload.focus || 'total', { premium: true, unlockToken }); }
+  else if (kind === 'daily') { activateTab('daily'); runDaily({ premium: true, unlockToken }); }
+  else if (kind === 'gunghap') { activateTab('gunghap'); runGunghap(payload, { premium: true, unlockToken }); }
+}
+
+// 프리미엄 구매자 정보 모달 (이니시스 결제 필수: 이메일·휴대폰). 한 번 입력하면 세션 동안 재사용.
+function getBuyer() {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('buyer-modal');
+    const nameEl = document.getElementById('bm-name');
+    const emailEl = document.getElementById('bm-email');
+    const phoneEl = document.getElementById('bm-phone');
+    if (!overlay || !emailEl || !phoneEl) { resolve(null); return; }
+    let cached = null;
+    try { cached = JSON.parse(sessionStorage.getItem('buyerInfo') || 'null'); } catch {}
+    if (cached) {
+      emailEl.value = cached.email || '';
+      phoneEl.value = cached.phoneNumber || '';
+      if (nameEl) nameEl.value = cached.fullName && cached.fullName !== '사주랩 고객' ? cached.fullName : '';
+    }
+    overlay.classList.remove('hidden');
+    const okBtn = document.getElementById('bm-ok');
+    const cancelBtn = document.getElementById('bm-cancel');
+    const cleanup = () => { overlay.classList.add('hidden'); okBtn.onclick = null; cancelBtn.onclick = null; };
+    okBtn.onclick = () => {
+      const email = (emailEl.value || '').trim();
+      const phone = (phoneEl.value || '').replace(/[^0-9]/g, '');
+      if (!email || !phone) { alert('결제를 위해 이메일과 휴대폰 번호를 입력해 주세요. (영수증·결제 승인용)'); return; }
+      const buyer = { fullName: ((nameEl && nameEl.value) || '').trim() || '사주랩 고객', email, phoneNumber: phone };
+      try { sessionStorage.setItem('buyerInfo', JSON.stringify(buyer)); } catch {}
+      cleanup(); resolve(buyer);
+    };
+    cancelBtn.onclick = () => { cleanup(); resolve(null); };
+  });
 }
 
 function activateTab(name) {
@@ -324,15 +364,16 @@ function syncTier() {
 }
 if (tierSel) { tierSel.addEventListener('change', syncTier); syncTier(); }
 
-// 무료 베타: AI/프리미엄 미가용 환경(라이브)에서는 프리미엄 옵션을 숨기고 무료로 고정
+// 무료 베타: 프리미엄 미가용 환경(라이브)에서는 모든 탭의 프리미엄 옵션을 숨기고 무료로 고정
 fetch('/api/health').then((r) => r.json()).then((h) => {
-  if (h && h.premium === false && tierSel) {
-    const opt = tierSel.querySelector('option[value="premium"]');
-    if (opt) opt.remove();
-    tierSel.value = 'free';
+  if (h && h.premium === false) {
+    document.querySelectorAll('select[name=tier]').forEach((sel) => {
+      const opt = sel.querySelector('option[value="premium"]');
+      if (opt) opt.remove();
+      sel.value = 'free';
+    });
     syncTier();
-    const note = document.getElementById('premium-soon');
-    if (note) note.style.display = '';
+    document.querySelectorAll('.premium-soon').forEach((n) => (n.style.display = ''));
   }
 }).catch(() => {});
 
@@ -510,25 +551,35 @@ function renderTaro(data) {
 
 async function submitTaro() {
   const focus = taroForm.querySelector('[name=focus]').value || 'total';
-  fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = 'none'));
-  taroResult.classList.remove('hidden');
-  taroResult.innerHTML = loadingHTML('카드의 흐름을 읽는 중… 🃏');
-  try {
-    const reading = await streamRun('/api/taro', { focus }, {
-      onMeta: (m) => {
-        fanArea.classList.add('hidden');
-        taroResult.innerHTML = renderTaro({ ...m, reading: '' });
-        taroResult.querySelectorAll('.tcard-inner').forEach((el, i) => {
-          setTimeout(() => el.classList.add('flipped'), 200 + i * 320);
-        });
-        markWriting(taroResult);
-      },
-      onDelta: (acc) => { const el = taroResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
-    });
-    wireActions(taroResult, reading, '타로리딩.png');
-  } catch (err) {
-    taroResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
+  const tier = (taroForm.querySelector('[name=tier]') || {}).value || 'free';
+  if (tier === 'premium' && PAY.payEnabled) {
+    const buyer = await getBuyer();
+    if (!buyer) { fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = '')); return; }
+    fanArea.classList.add('hidden');
+    await openPortOnePayment('taro', { focus }, buyer);
+    return; // PC 즉시 이어서 생성 / 모바일은 success.html 복귀
   }
+  runTaro(focus, { premium: tier === 'premium' });
+}
+
+function runTaro(focus, opts) {
+  opts = opts || {};
+  if (fanEl) fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = 'none'));
+  taroResult.classList.remove('hidden');
+  taroResult.innerHTML = loadingHTML(opts.premium ? '카드를 깊이 읽는 중… 🃏' : '카드의 흐름을 읽는 중… 🃏');
+  return streamRun('/api/taro', { focus, premium: !!opts.premium, unlockToken: opts.unlockToken }, {
+    onMeta: (m) => {
+      fanArea.classList.add('hidden');
+      taroResult.innerHTML = renderTaro({ ...m, reading: '' });
+      taroResult.querySelectorAll('.tcard-inner').forEach((el, i) => {
+        setTimeout(() => el.classList.add('flipped'), 200 + i * 320);
+      });
+      markWriting(taroResult);
+    },
+    onDelta: (acc) => { const el = taroResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
+  })
+    .then((reading) => { wireActions(taroResult, reading, '타로리딩.png'); })
+    .catch((err) => { taroResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`; });
 }
 
 document.getElementById('spread-btn').addEventListener('click', buildFan);
@@ -589,6 +640,7 @@ const dailyIntro = document.getElementById('daily-intro');
 const dailyBtn = document.getElementById('daily-btn');
 const dailyDateEl = document.getElementById('daily-date');
 const dailyResult = document.getElementById('daily-result');
+const dailyTierSel = document.getElementById('daily-tier');
 
 function todayKey() {
   const d = new Date();
@@ -637,30 +689,42 @@ function showDaily() {
 }
 if (dailyBtn) {
   dailyBtn.addEventListener('click', async () => {
-    const today = todayKey();
-    dailyBtn.disabled = true;
-    dailyResult.classList.remove('hidden');
-    dailyResult.innerHTML = loadingHTML('오늘의 카드를 뽑는 중… 🌙');
-    try {
-      let meta = null;
-      const reading = await streamRun('/api/daily', {}, {
-        onMeta: (m) => {
-          meta = m;
-          dailyIntro.classList.add('hidden');
-          dailyResult.innerHTML = renderDaily({ cards: m.cards, reading: '' }, today, false);
-          dailyResult.querySelectorAll('.tcard-inner').forEach((el) => setTimeout(() => el.classList.add('flipped'), 200));
-          markWriting(dailyResult);
-        },
-        onDelta: (acc) => { const el = dailyResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
-      });
-      const data = { cards: meta.cards, reading };
-      try { localStorage.setItem(DAILY_LS, JSON.stringify({ date: today, data })); } catch {}
-      wireActions(dailyResult, reading, '오늘의카드.png');
-    } catch (err) {
-      dailyResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
-      dailyBtn.disabled = false;
+    const tier = (dailyTierSel && dailyTierSel.value) || 'free';
+    if (tier === 'premium' && PAY.payEnabled) {
+      const buyer = await getBuyer();
+      if (!buyer) return;
+      await openPortOnePayment('daily', {}, buyer);
+      return; // PC 즉시 / 모바일 success.html 복귀
     }
+    runDaily({ premium: tier === 'premium' });
   });
+}
+
+async function runDaily(opts) {
+  opts = opts || {};
+  const today = todayKey();
+  dailyBtn.disabled = true;
+  dailyResult.classList.remove('hidden');
+  dailyResult.innerHTML = loadingHTML('오늘의 카드를 뽑는 중… 🌙');
+  try {
+    let meta = null;
+    const reading = await streamRun('/api/daily', { premium: !!opts.premium, unlockToken: opts.unlockToken }, {
+      onMeta: (m) => {
+        meta = m;
+        dailyIntro.classList.add('hidden');
+        dailyResult.innerHTML = renderDaily({ cards: m.cards, reading: '' }, today, false);
+        dailyResult.querySelectorAll('.tcard-inner').forEach((el) => setTimeout(() => el.classList.add('flipped'), 200));
+        markWriting(dailyResult);
+      },
+      onDelta: (acc) => { const el = dailyResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
+    });
+    const data = { cards: meta.cards, reading };
+    try { localStorage.setItem(DAILY_LS, JSON.stringify({ date: today, data })); } catch {}
+    wireActions(dailyResult, reading, '오늘의카드.png');
+  } catch (err) {
+    dailyResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
+    dailyBtn.disabled = false;
+  }
 }
 showDaily();
 
@@ -671,13 +735,25 @@ gunghapForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = Object.fromEntries(new FormData(gunghapForm).entries());
   const body = { relation: fd.relation || '연인', a: personBody(fd, 'a_'), b: personBody(fd, 'b_') };
+  const tier = fd.tier || 'free';
+  if (tier === 'premium' && PAY.payEnabled) {
+    const buyer = await getBuyer();
+    if (!buyer) return;
+    await openPortOnePayment('gunghap', body, buyer);
+    return; // PC 즉시 / 모바일 success.html 복귀
+  }
+  runGunghap(body, { premium: tier === 'premium' });
+});
+
+async function runGunghap(body, opts) {
+  opts = opts || {};
   const btn = gunghapForm.querySelector('.go');
   btn.disabled = true;
   gunghapResult.classList.remove('hidden');
   gunghapResult.innerHTML = loadingHTML('두 사람의 사주를 맞춰보는 중… 💘');
   try {
     let meta = null;
-    const reading = await streamRun('/api/gunghap', body, {
+    const reading = await streamRun('/api/gunghap', { ...body, premium: !!opts.premium, unlockToken: opts.unlockToken }, {
       onMeta: (m) => { meta = m; gunghapResult.innerHTML = renderGunghap({ ...m, reading: '' }); markWriting(gunghapResult); },
       onDelta: (acc) => { const el = gunghapResult.querySelector('.reading'); if (el) el.innerHTML = mdToHtml(acc); },
     });
@@ -688,7 +764,7 @@ gunghapForm.addEventListener('submit', async (e) => {
   } finally {
     btn.disabled = false;
   }
-});
+}
 
 // ---- 결제 완료 후 복귀: 프리미엄 생성 이어가기 ----
 (function resumeAfterPayment() {
@@ -699,8 +775,7 @@ gunghapForm.addEventListener('submit', async (e) => {
   sessionStorage.removeItem('pendingOrder');
   let pending;
   try { pending = JSON.parse(raw); } catch { return; }
-  if (pending && pending.kind === 'saju' && pending.payload) {
-    activateTab('saju');
-    runPremiumSaju({ ...pending.payload, unlockToken: token });
+  if (pending && pending.kind) {
+    runPremiumByKind(pending.kind, pending.payload, token);
   }
 })();

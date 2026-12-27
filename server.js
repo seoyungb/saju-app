@@ -71,6 +71,17 @@ app.post('/api/saju', async (req, res) => {
   }
 });
 
+// 프리미엄 결제 게이트 (타로·오늘카드·궁합 공용) — 결제 활성 시 유효한 1회용 unlockToken 필요
+function premiumGate(req, res) {
+  if (!isPayEnabled()) return true; // 로컬/키 미설정: 결제 없이 허용
+  const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
+  if (!redeemUnlock(token)) {
+    res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄은 결제 후 이용할 수 있어요.' });
+    return false;
+  }
+  return true;
+}
+
 // 무료 사주 요약 (AI 미사용 · 규칙기반 · 즉시 응답)
 app.post('/api/saju-free', (req, res) => {
   try {
@@ -94,19 +105,21 @@ app.post('/api/taro', async (req, res) => {
     const focus = allowed.includes(reqFocus) ? reqFocus : 'total';
     const focusLabel = FOCUS_LABELS[focus];
     const isNewyear = focus === 'newyear';
+    const premium = !!(req.body && req.body.premium);
+    if (premium && !premiumGate(req, res)) return; // 402 응답됨
     const positions = isNewyear ? ['상반기', '하반기', '한 해 전략'] : ['과거', '현재', '미래'];
     const cards = drawCards(3).map((c, i) => ({ ...c, position: positions[i] }));
     const prompt = buildTarotPrompt(cards, focusLabel, true, isNewyear ? 'newyear' : 'default');
     const send = sse(res);
     send('meta', { focus, focusLabel, cards });
-    if (hasAiRuntime()) {
+    if (premium && hasAiRuntime()) {
       try {
         await runClaudeStream(prompt, {}, (t) => send('delta', t));
       } catch (e) {
-        send('delta', buildFreeTarot(cards, focusLabel)); // AI 실패 → 무료 해석
+        send('delta', buildFreeTarot(cards, focusLabel)); // 상세 생성 실패 → 무료 해석
       }
     } else {
-      send('delta', buildFreeTarot(cards, focusLabel)); // AI 환경 없음 → 무료 해석
+      send('delta', buildFreeTarot(cards, focusLabel)); // 무료 티어 → 규칙기반 해석
     }
     send('done', {});
     res.end();
@@ -119,11 +132,13 @@ app.post('/api/taro', async (req, res) => {
 // 오늘의 카드 (단일 카드)
 app.post('/api/daily', async (req, res) => {
   try {
+    const premium = !!(req.body && req.body.premium);
+    if (premium && !premiumGate(req, res)) return; // 402 응답됨
     const cards = drawCards(1).map((c) => ({ ...c, position: '오늘의 카드' }));
     const prompt = buildTarotPrompt(cards, '오늘의 운세', false);
     const send = sse(res);
     send('meta', { cards });
-    if (hasAiRuntime()) {
+    if (premium && hasAiRuntime()) {
       try {
         await runClaudeStream(prompt, {}, (t) => send('delta', t));
       } catch (e) {
@@ -144,6 +159,8 @@ app.post('/api/daily', async (req, res) => {
 app.post('/api/gunghap', async (req, res) => {
   try {
     const body = req.body || {};
+    const premium = !!body.premium;
+    if (premium && !premiumGate(req, res)) return; // 402 응답됨
     const a = computeSaju(body.a || {});
     const b = computeSaju(body.b || {});
     const relation = typeof body.relation === 'string' ? body.relation.slice(0, 20) : '연인';
@@ -156,7 +173,7 @@ app.post('/api/gunghap', async (req, res) => {
     const prompt = buildGunghapPrompt(a, b, { relation, mbtiA, mbtiB, nameA, nameB, nameInfoA, nameInfoB });
     const send = sse(res);
     send('meta', { a, b, relation, mbtiA, mbtiB });
-    if (hasAiRuntime()) {
+    if (premium && hasAiRuntime()) {
       try {
         await runClaudeStream(prompt, {}, (t) => send('delta', t));
       } catch (e) {
