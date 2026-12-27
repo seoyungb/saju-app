@@ -259,3 +259,8 @@ hr.rdiv, .reading hr { border: none; border-top: 1px solid var(--line); margin: 
 .modal-actions{display:flex;gap:10px;margin-top:16px}
 .modal-actions .go{flex:1}
 .modal-actions .ghost{flex:0 0 auto}
+
+/* 통합 프리미엄 패스 배너 */
+.pass-banner{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg,rgba(243,207,107,.16),rgba(176,132,245,.16));border:1px solid var(--gold);color:var(--txt);font-size:13.5px;text-align:center}
+.pass-banner.hidden{display:none}
+.pass-banner b{color:var(--gold)}

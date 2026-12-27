@@ -8,7 +8,7 @@ const { buildFreeReading } = require('./lib/freeReading');
 const { buildFreeTarot } = require('./lib/freeTarot');
 const { buildFreeGunghap } = require('./lib/freeGunghap');
 const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable, hasAiRuntime } = require('./lib/claude');
-const { storeId, channelKey, isPayEnabled, price, orderName, verifyPayment, redeemUnlock } = require('./lib/payments');
+const { storeId, channelKey, isPayEnabled, price, orderName, passHours, verifyPayment, isPassValid } = require('./lib/payments');
 
 const app = express();
 const PORT = process.env.PORT || 5178;
@@ -29,15 +29,16 @@ app.get('/api/config', (req, res) => {
     portOneChannelKey: channelKey(),
     price: price(),
     orderName: orderName(),
+    passHours: passHours(),
   });
 });
 
-// 포트원 결제 검증 → 성공 시 1회용 unlockToken 발급 (금액 검증은 서버에서 수행)
+// 포트원 결제 검증 → 성공 시 통합 이용권(만료형 토큰) 발급 (금액 검증은 서버에서 수행)
 app.post('/api/payment/confirm', async (req, res) => {
   try {
     const { paymentId } = req.body || {};
     const result = await verifyPayment({ paymentId });
-    res.json({ ok: true, unlockToken: result.unlockToken });
+    res.json({ ok: true, unlockToken: result.unlockToken, expiresAt: result.expiresAt });
   } catch (err) {
     console.error('[payment/confirm]', err.message);
     res.status(400).json({ ok: false, message: err.message || '결제 검증 실패' });
@@ -50,7 +51,7 @@ app.post('/api/saju', async (req, res) => {
     // 결제 게이트: 토스가 설정되어 있으면 결제 완료(unlockToken) 없이는 거부
     if (isPayEnabled()) {
       const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
-      if (!redeemUnlock(token)) {
+      if (!isPassValid(token)) {
         return res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄 리포트는 결제 후 이용할 수 있어요.' });
       }
     }
@@ -71,11 +72,11 @@ app.post('/api/saju', async (req, res) => {
   }
 });
 
-// 프리미엄 결제 게이트 (타로·오늘카드·궁합 공용) — 결제 활성 시 유효한 1회용 unlockToken 필요
+// 프리미엄 결제 게이트 (타로·오늘카드·궁합 공용) — 결제 활성 시 유효한 이용권 필요
 function premiumGate(req, res) {
   if (!isPayEnabled()) return true; // 로컬/키 미설정: 결제 없이 허용
   const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
-  if (!redeemUnlock(token)) {
+  if (!isPassValid(token)) {
     res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄은 결제 후 이용할 수 있어요.' });
     return false;
   }

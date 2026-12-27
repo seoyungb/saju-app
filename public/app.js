@@ -15,11 +15,39 @@ document.querySelectorAll('.hour-sel').forEach((el) => (el.innerHTML = hourOptio
 document.querySelectorAll('.min-sel').forEach((el) => (el.innerHTML = minOptions));
 
 // ---- 결제(포트원 PortOne V2) ----
-let PAY = { payEnabled: false, portOneStoreId: '', portOneChannelKey: '', price: 4900, orderName: '프리미엄 리포트' };
-fetch('/api/config').then((r) => r.json()).then((c) => { PAY = c; }).catch(() => {});
+let PAY = { payEnabled: false, portOneStoreId: '', portOneChannelKey: '', price: 4900, orderName: '프리미엄 패스', passHours: 24 };
+fetch('/api/config').then((r) => r.json()).then((c) => { PAY = c; renderPassBanner(); }).catch(() => {});
 
 function newOrderId(prefix) {
   return prefix + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+// ---- 통합 이용권(패스): 1회 결제 → 유효기간(기본 24시간) 동안 모든 탭 무제한 ----
+const PASS_LS = 'saju_pass';
+function getPass() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PASS_LS) || 'null');
+    if (p && p.token && p.expiresAt && p.expiresAt > Date.now()) return p;
+  } catch {}
+  return null;
+}
+function passToken() { const p = getPass(); return p ? p.token : undefined; }
+function savePass(token, expiresAt) {
+  if (!token) return;
+  const exp = expiresAt || (Date.now() + (PAY.passHours || 24) * 3600 * 1000);
+  try { localStorage.setItem(PASS_LS, JSON.stringify({ token, expiresAt: exp })); } catch {}
+  renderPassBanner();
+}
+function renderPassBanner() {
+  const el = document.getElementById('pass-banner');
+  if (!el) return;
+  const p = getPass();
+  if (!p) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  const d = new Date(p.expiresAt);
+  const pad = (n) => String(n).padStart(2, '0');
+  const until = `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  el.innerHTML = `⭐ 프리미엄 이용권 이용 중 — <b>${until}</b>까지 모든 메뉴 무제한`;
+  el.classList.remove('hidden');
 }
 
 // 포트원 결제 요청 → PC는 팝업(프로미스 반환), 모바일은 /pay/success.html 로 리다이렉트되어 이어짐
@@ -64,6 +92,7 @@ async function openPortOnePayment(kind, payload, customer) {
       return;
     }
     sessionStorage.removeItem('pendingOrder');
+    savePass(data.unlockToken, data.expiresAt);
     runPremiumByKind(kind, payload, data.unlockToken);
   } catch (e) {
     alert('결제 확인 중 오류가 났어요: ' + ((e && e.message) || e));
@@ -77,6 +106,19 @@ function runPremiumByKind(kind, payload, unlockToken) {
   else if (kind === 'taro') { activateTab('taro'); runTaro(payload.focus || 'total', { premium: true, unlockToken }); }
   else if (kind === 'daily') { activateTab('daily'); runDaily({ premium: true, unlockToken }); }
   else if (kind === 'gunghap') { activateTab('gunghap'); runGunghap(payload, { premium: true, unlockToken }); }
+}
+
+// 프리미엄 진입: 유효한 패스가 있으면 결제 없이 바로 생성, 없고 결제 활성이면 결제창을 연다.
+// generate(unlockToken) 는 실제 생성 함수. 반환 false = 사용자가 결제를 취소함.
+async function enterPremium(kind, payload, generate) {
+  if (PAY.payEnabled && !getPass()) {
+    const buyer = await getBuyer();
+    if (!buyer) return false; // 취소
+    await openPortOnePayment(kind, payload, buyer); // 성공 시 runPremiumByKind가 생성
+    return true;
+  }
+  generate(passToken()); // 패스 보유 or 결제 비활성(로컬) → 바로 생성
+  return true;
 }
 
 // 프리미엄 구매자 정보 모달 (이니시스 결제 필수: 이메일·휴대폰). 한 번 입력하면 세션 동안 재사용.
@@ -407,8 +449,8 @@ sajuForm.addEventListener('submit', async (e) => {
       const data = await postJSON('/api/saju-free', body);
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
-    } else if (PAY.payEnabled) {
-      // 결제 활성: 구매자 정보 확인 후 포트원 결제창 열기 (이니시스는 이메일 필수)
+    } else if (PAY.payEnabled && !getPass()) {
+      // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (이니시스는 이메일 필수)
       const email = (fd.buyerEmail || '').trim();
       const phone = (fd.buyerPhone || '').replace(/[^0-9]/g, '');
       if (!email || !phone) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('결제를 위해 이메일과 휴대폰 번호를 입력해 주세요. (영수증·결제 승인용)'); return; }
@@ -422,8 +464,8 @@ sajuForm.addEventListener('submit', async (e) => {
       btn.disabled = false;
       return; // PC는 즉시 이어서 생성 / 모바일은 success.html → 복귀하여 생성됨
     } else {
-      // 결제 비활성(로컬/키만 설정): 바로 생성
-      await runPremiumSaju(body);
+      // 유효한 패스 보유 or 결제 비활성(로컬): 바로 생성
+      await runPremiumSaju({ ...body, unlockToken: passToken() });
     }
   } catch (err) {
     sajuResult.innerHTML = `<div class="err">⚠️ ${escapeHtml(err.message)}</div>`;
@@ -552,14 +594,12 @@ function renderTaro(data) {
 async function submitTaro() {
   const focus = taroForm.querySelector('[name=focus]').value || 'total';
   const tier = (taroForm.querySelector('[name=tier]') || {}).value || 'free';
-  if (tier === 'premium' && PAY.payEnabled) {
-    const buyer = await getBuyer();
-    if (!buyer) { fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = '')); return; }
-    fanArea.classList.add('hidden');
-    await openPortOnePayment('taro', { focus }, buyer);
+  if (tier === 'premium') {
+    const ok = await enterPremium('taro', { focus }, (tok) => { fanArea.classList.add('hidden'); runTaro(focus, { premium: true, unlockToken: tok }); });
+    if (!ok) fanEl.querySelectorAll('.fcard').forEach((c) => (c.style.pointerEvents = ''));
     return; // PC 즉시 이어서 생성 / 모바일은 success.html 복귀
   }
-  runTaro(focus, { premium: tier === 'premium' });
+  runTaro(focus, { premium: false });
 }
 
 function runTaro(focus, opts) {
@@ -690,13 +730,11 @@ function showDaily() {
 if (dailyBtn) {
   dailyBtn.addEventListener('click', async () => {
     const tier = (dailyTierSel && dailyTierSel.value) || 'free';
-    if (tier === 'premium' && PAY.payEnabled) {
-      const buyer = await getBuyer();
-      if (!buyer) return;
-      await openPortOnePayment('daily', {}, buyer);
+    if (tier === 'premium') {
+      await enterPremium('daily', {}, (tok) => runDaily({ premium: true, unlockToken: tok }));
       return; // PC 즉시 / 모바일 success.html 복귀
     }
-    runDaily({ premium: tier === 'premium' });
+    runDaily({ premium: false });
   });
 }
 
@@ -736,13 +774,11 @@ gunghapForm.addEventListener('submit', async (e) => {
   const fd = Object.fromEntries(new FormData(gunghapForm).entries());
   const body = { relation: fd.relation || '연인', a: personBody(fd, 'a_'), b: personBody(fd, 'b_') };
   const tier = fd.tier || 'free';
-  if (tier === 'premium' && PAY.payEnabled) {
-    const buyer = await getBuyer();
-    if (!buyer) return;
-    await openPortOnePayment('gunghap', body, buyer);
+  if (tier === 'premium') {
+    await enterPremium('gunghap', body, (tok) => runGunghap(body, { premium: true, unlockToken: tok }));
     return; // PC 즉시 / 모바일 success.html 복귀
   }
-  runGunghap(body, { premium: tier === 'premium' });
+  runGunghap(body, { premium: false });
 });
 
 async function runGunghap(body, opts) {
@@ -771,8 +807,11 @@ async function runGunghap(body, opts) {
   const token = sessionStorage.getItem('unlockToken');
   const raw = sessionStorage.getItem('pendingOrder');
   if (!token || !raw) return;
+  const exp = parseInt(sessionStorage.getItem('unlockExpiresAt') || '', 10);
   sessionStorage.removeItem('unlockToken');
+  sessionStorage.removeItem('unlockExpiresAt');
   sessionStorage.removeItem('pendingOrder');
+  savePass(token, Number.isFinite(exp) ? exp : undefined);
   let pending;
   try { pending = JSON.parse(raw); } catch { return; }
   if (pending && pending.kind) {

@@ -40,8 +40,9 @@
           fail('결제 승인에 실패했어요: ' + (data.message || res.status));
           return;
         }
-        // 승인 성공 → 토큰 저장 후 홈으로 복귀하면 자동으로 리포트가 생성돼요
+        // 승인 성공 → 패스 토큰 저장 후 홈으로 복귀하면 자동으로 리포트가 생성돼요
         sessionStorage.setItem('unlockToken', data.unlockToken);
+        if (data.expiresAt) sessionStorage.setItem('unlockExpiresAt', String(data.expiresAt));
         document.getElementById('spin').textContent = '✅';
         msg.textContent = '결제 완료! 리포트를 생성하러 이동할게요…';
         setTimeout(() => { location.href = '/'; }, 800);
