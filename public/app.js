@@ -143,8 +143,8 @@ function getBuyer() {
     okBtn.onclick = () => {
       const email = (emailEl.value || '').trim();
       const phone = (phoneEl.value || '').replace(/[^0-9]/g, '');
-      if (!email || !phone) { alert('결제를 위해 이메일과 휴대폰 번호를 입력해 주세요. (영수증·결제 승인용)'); return; }
-      const buyer = { fullName: ((nameEl && nameEl.value) || '').trim() || '사주랩 고객', email, phoneNumber: phone };
+      if (!email && !phone) { alert('이메일 또는 휴대폰 번호 중 하나는 입력해 주세요. (영수증·결제 승인용)'); return; }
+      const buyer = { fullName: ((nameEl && nameEl.value) || '').trim() || '사주랩 고객', email: email || undefined, phoneNumber: phone || undefined };
       try { sessionStorage.setItem('buyerInfo', JSON.stringify(buyer)); } catch {}
       cleanup(); resolve(buyer);
     };
@@ -466,14 +466,14 @@ sajuForm.addEventListener('submit', async (e) => {
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
     } else if (PAY.payEnabled && !getPass()) {
-      // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (이니시스는 이메일 필수)
+      // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (영수증·승인용 — 이메일/휴대폰 중 하나)
       const email = (fd.buyerEmail || '').trim();
       const phone = (fd.buyerPhone || '').replace(/[^0-9]/g, '');
-      if (!email || !phone) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('결제를 위해 이메일과 휴대폰 번호를 입력해 주세요. (영수증·결제 승인용)'); return; }
+      if (!email && !phone) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('이메일 또는 휴대폰 번호 중 하나는 입력해 주세요. (영수증·결제 승인용)'); return; }
       const customer = {
         fullName: (fd.name || '').trim() || '사주랩 고객',
-        email,
-        phoneNumber: phone,
+        email: email || undefined,
+        phoneNumber: phone || undefined,
       };
       sajuResult.classList.add('hidden');
       await openPortOnePayment('saju', body, customer);
