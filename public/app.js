@@ -65,7 +65,7 @@ async function openPortOnePayment(kind, payload, customer) {
       totalAmount: PAY.price,
       currency: 'CURRENCY_KRW',
       payMethod: 'CARD',
-      customer: customer ? { fullName: customer.fullName, email: customer.email, phoneNumber: customer.phoneNumber } : undefined,
+      customer: customer ? { fullName: customer.fullName, email: customer.email } : undefined,
       redirectUrl: location.origin + '/pay/success.html',
     });
   } catch (e) {
@@ -121,19 +121,17 @@ async function enterPremium(kind, payload, generate) {
   return true;
 }
 
-// 프리미엄 구매자 정보 모달 (이니시스 결제 필수: 이메일·휴대폰). 한 번 입력하면 세션 동안 재사용.
+// 프리미엄 구매자 정보 모달 (이니시스 결제: 영수증·안내용 이메일). 한 번 입력하면 세션 동안 재사용.
 function getBuyer() {
   return new Promise((resolve) => {
     const overlay = document.getElementById('buyer-modal');
     const nameEl = document.getElementById('bm-name');
     const emailEl = document.getElementById('bm-email');
-    const phoneEl = document.getElementById('bm-phone');
-    if (!overlay || !emailEl || !phoneEl) { resolve(null); return; }
+    if (!overlay || !emailEl) { resolve(null); return; }
     let cached = null;
     try { cached = JSON.parse(sessionStorage.getItem('buyerInfo') || 'null'); } catch {}
     if (cached) {
       emailEl.value = cached.email || '';
-      phoneEl.value = cached.phoneNumber || '';
       if (nameEl) nameEl.value = cached.fullName && cached.fullName !== '사주랩 고객' ? cached.fullName : '';
     }
     overlay.classList.remove('hidden');
@@ -142,9 +140,8 @@ function getBuyer() {
     const cleanup = () => { overlay.classList.add('hidden'); okBtn.onclick = null; cancelBtn.onclick = null; };
     okBtn.onclick = () => {
       const email = (emailEl.value || '').trim();
-      const phone = (phoneEl.value || '').replace(/[^0-9]/g, '');
-      if (!email && !phone) { alert('이메일 또는 휴대폰 번호 중 하나는 입력해 주세요. (영수증·결제 승인용)'); return; }
-      const buyer = { fullName: ((nameEl && nameEl.value) || '').trim() || '사주랩 고객', email: email || undefined, phoneNumber: phone || undefined };
+      if (!email || !email.includes('@')) { alert('영수증·안내를 받을 이메일을 입력해 주세요.'); return; }
+      const buyer = { fullName: ((nameEl && nameEl.value) || '').trim() || '사주랩 고객', email };
       try { sessionStorage.setItem('buyerInfo', JSON.stringify(buyer)); } catch {}
       cleanup(); resolve(buyer);
     };
@@ -466,14 +463,12 @@ sajuForm.addEventListener('submit', async (e) => {
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
     } else if (PAY.payEnabled && !getPass()) {
-      // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (영수증·승인용 — 이메일/휴대폰 중 하나)
+      // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (영수증·안내용 이메일)
       const email = (fd.buyerEmail || '').trim();
-      const phone = (fd.buyerPhone || '').replace(/[^0-9]/g, '');
-      if (!email && !phone) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('이메일 또는 휴대폰 번호 중 하나는 입력해 주세요. (영수증·결제 승인용)'); return; }
+      if (!email || !email.includes('@')) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('영수증·안내를 받을 이메일을 입력해 주세요.'); return; }
       const customer = {
         fullName: (fd.name || '').trim() || '사주랩 고객',
-        email: email || undefined,
-        phoneNumber: phone || undefined,
+        email,
       };
       sajuResult.classList.add('hidden');
       await openPortOnePayment('saju', body, customer);
