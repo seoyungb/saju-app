@@ -15,7 +15,7 @@ document.querySelectorAll('.hour-sel').forEach((el) => (el.innerHTML = hourOptio
 document.querySelectorAll('.min-sel').forEach((el) => (el.innerHTML = minOptions));
 
 // ---- 결제(포트원 PortOne V2) ----
-let PAY = { payEnabled: false, portOneStoreId: '', portOneChannelKey: '', price: 4900, orderName: '프리미엄 패스', passHours: 24 };
+let PAY = { payEnabled: false, codeEnabled: false, portOneStoreId: '', portOneChannelKey: '', price: 4900, orderName: '프리미엄 패스', passHours: 24 };
 fetch('/api/config').then((r) => r.json()).then((c) => { PAY = c; renderPassBanner(); }).catch(() => {});
 
 function newOrderId(prefix) {
@@ -108,17 +108,68 @@ function runPremiumByKind(kind, payload, unlockToken) {
   else if (kind === 'gunghap') { activateTab('gunghap'); runGunghap(payload, { premium: true, unlockToken }); }
 }
 
-// 프리미엄 진입: 유효한 패스가 있으면 결제 없이 바로 생성, 없고 결제 활성이면 결제창을 연다.
-// generate(unlockToken) 는 실제 생성 함수. 반환 false = 사용자가 결제를 취소함.
+// 프리미엄 진입: 유효한 패스가 있으면 바로 생성. 없으면 결제(PG) 또는 이용 코드로 해제.
+// generate(unlockToken) 는 실제 생성 함수. 반환 false = 사용자가 취소함.
 async function enterPremium(kind, payload, generate) {
-  if (PAY.payEnabled && !getPass()) {
-    const buyer = await getBuyer();
-    if (!buyer) return false; // 취소
-    await openPortOnePayment(kind, payload, buyer); // 성공 시 runPremiumByKind가 생성
-    return true;
+  if (!getPass()) {
+    if (PAY.payEnabled) {
+      const buyer = await getBuyer();
+      if (!buyer) return false; // 취소
+      await openPortOnePayment(kind, payload, buyer); // 성공 시 runPremiumByKind가 생성
+      return true;
+    }
+    if (PAY.codeEnabled) {
+      const pass = await redeemCodeFlow();
+      if (!pass) return false; // 취소/실패
+      savePass(pass.token, pass.expiresAt);
+      generate(pass.token);
+      return true;
+    }
   }
-  generate(passToken()); // 패스 보유 or 결제 비활성(로컬) → 바로 생성
+  generate(passToken()); // 패스 보유 or 결제·코드 비활성(로컬) → 바로 생성
   return true;
+}
+
+// 이용 코드(쿠폰) 입력 모달 → 서버 검증 → 통합 이용권 반환 (취소/실패 시 null)
+function redeemCodeFlow() {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('code-modal');
+    const input = document.getElementById('cm-code');
+    const errEl = document.getElementById('cm-err');
+    if (!overlay || !input) { resolve(null); return; }
+    input.value = '';
+    if (errEl) errEl.textContent = '';
+    overlay.classList.remove('hidden');
+    setTimeout(() => input.focus(), 50);
+    const okBtn = document.getElementById('cm-ok');
+    const cancelBtn = document.getElementById('cm-cancel');
+    const cleanup = () => { overlay.classList.add('hidden'); okBtn.onclick = null; cancelBtn.onclick = null; input.onkeydown = null; };
+    const submit = async () => {
+      const code = (input.value || '').trim();
+      if (!code) { if (errEl) errEl.textContent = '코드를 입력해 주세요.'; return; }
+      okBtn.disabled = true;
+      if (errEl) errEl.textContent = '확인 중…';
+      try {
+        const res = await fetch('/api/unlock/code', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.unlockToken) {
+          if (errEl) errEl.textContent = data.message || '유효하지 않은 코드예요.';
+          okBtn.disabled = false; return;
+        }
+        cleanup(); resolve({ token: data.unlockToken, expiresAt: data.expiresAt });
+      } catch (e) {
+        if (errEl) errEl.textContent = '확인 중 오류가 났어요. 잠시 후 다시 시도해 주세요.';
+        okBtn.disabled = false;
+      }
+    };
+    okBtn.disabled = false;
+    okBtn.onclick = submit;
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } };
+    cancelBtn.onclick = () => { cleanup(); resolve(null); };
+  });
 }
 
 // 프리미엄 구매자 정보 모달 (이니시스 결제: 영수증·안내용 이메일). 한 번 입력하면 세션 동안 재사용.
@@ -462,7 +513,7 @@ sajuForm.addEventListener('submit', async (e) => {
       const data = await postJSON('/api/saju-free', body);
       sajuResult.innerHTML = renderSaju(data);
       wireActions(sajuResult, data.reading, '사주요약.png');
-    } else if (PAY.payEnabled && !getPass()) {
+    } else if (!getPass() && PAY.payEnabled) {
       // 결제 활성 + 패스 없음: 구매자 정보 확인 후 포트원 결제창 열기 (영수증·안내용 이메일)
       const email = (fd.buyerEmail || '').trim();
       if (!email || !email.includes('@')) { sajuResult.classList.add('hidden'); btn.disabled = false; alert('영수증·안내를 받을 이메일을 입력해 주세요.'); return; }
@@ -474,8 +525,16 @@ sajuForm.addEventListener('submit', async (e) => {
       await openPortOnePayment('saju', body, customer);
       btn.disabled = false;
       return; // PC는 즉시 이어서 생성 / 모바일은 success.html → 복귀하여 생성됨
+    } else if (!getPass() && PAY.codeEnabled) {
+      // 코드 모드 + 패스 없음: 이용 코드 입력 → 통합 이용권 발급 후 생성
+      sajuResult.classList.add('hidden');
+      const pass = await redeemCodeFlow();
+      if (!pass) { btn.disabled = false; return; }
+      savePass(pass.token, pass.expiresAt);
+      sajuResult.classList.remove('hidden');
+      await runPremiumSaju({ ...body, unlockToken: pass.token });
     } else {
-      // 유효한 패스 보유 or 결제 비활성(로컬): 바로 생성
+      // 유효한 패스 보유 or 결제·코드 비활성(로컬): 바로 생성
       await runPremiumSaju({ ...body, unlockToken: passToken() });
     }
   } catch (err) {

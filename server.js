@@ -8,7 +8,7 @@ const { buildFreeReading } = require('./lib/freeReading');
 const { buildFreeTarot } = require('./lib/freeTarot');
 const { buildFreeGunghap } = require('./lib/freeGunghap');
 const { runClaude, runClaudeStream, getClaudeBin, isPremiumAvailable, hasAiRuntime } = require('./lib/claude');
-const { storeId, channelKey, isPayEnabled, price, orderName, passHours, verifyPayment, isPassValid } = require('./lib/payments');
+const { storeId, channelKey, isPayEnabled, price, orderName, passHours, verifyPayment, isPassValid, isCodeUnlockEnabled, requireUnlock, redeemCode } = require('./lib/payments');
 
 const app = express();
 const PORT = process.env.PORT || 5178;
@@ -25,12 +25,24 @@ app.get('/api/health', (req, res) => {
 app.get('/api/config', (req, res) => {
   res.json({
     payEnabled: isPayEnabled(),
+    codeEnabled: isCodeUnlockEnabled(),
     portOneStoreId: storeId(),
     portOneChannelKey: channelKey(),
     price: price(),
     orderName: orderName(),
     passHours: passHours(),
   });
+});
+
+// 이용 코드(쿠폰) 검증 → 성공 시 통합 이용권 발급 (PG 연동 전 외부 판매 채널용)
+app.post('/api/unlock/code', (req, res) => {
+  try {
+    const { code } = req.body || {};
+    const result = redeemCode(code);
+    res.json({ ok: true, unlockToken: result.unlockToken, expiresAt: result.expiresAt });
+  } catch (err) {
+    res.status(400).json({ ok: false, message: err.message || '코드 확인 실패' });
+  }
 });
 
 // 포트원 결제 검증 → 성공 시 통합 이용권(만료형 토큰) 발급 (금액 검증은 서버에서 수행)
@@ -48,11 +60,11 @@ app.post('/api/payment/confirm', async (req, res) => {
 // 사주 풀이 (프리미엄 AI) — 결제 활성 시 유효한 unlockToken 필요
 app.post('/api/saju', async (req, res) => {
   try {
-    // 결제 게이트: 토스가 설정되어 있으면 결제 완료(unlockToken) 없이는 거부
-    if (isPayEnabled()) {
+    // 결제/코드 게이트: 활성화돼 있으면 유효한 이용권(unlockToken) 없이는 거부
+    if (requireUnlock()) {
       const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
       if (!isPassValid(token)) {
-        return res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄 리포트는 결제 후 이용할 수 있어요.' });
+        return res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄 리포트는 결제/이용 코드 후 이용할 수 있어요.' });
       }
     }
     const saju = computeSaju(req.body || {});
@@ -75,10 +87,10 @@ app.post('/api/saju', async (req, res) => {
 
 // 프리미엄 결제 게이트 (타로·오늘카드·궁합 공용) — 결제 활성 시 유효한 이용권 필요
 function premiumGate(req, res) {
-  if (!isPayEnabled()) return true; // 로컬/키 미설정: 결제 없이 허용
+  if (!requireUnlock()) return true; // 로컬/키 미설정: 결제·코드 없이 허용
   const token = (req.body && req.body.unlockToken) || req.get('x-unlock-token');
   if (!isPassValid(token)) {
-    res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄은 결제 후 이용할 수 있어요.' });
+    res.status(402).json({ ok: false, error: 'payment_required', message: '프리미엄은 결제/이용 코드 후 이용할 수 있어요.' });
     return false;
   }
   return true;

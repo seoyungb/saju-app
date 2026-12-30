@@ -294,6 +294,20 @@
     </div>
   </div>
 
+  <!-- 프리미엄 이용 코드(쿠폰) 입력 (공용) -->
+  <div id="code-modal" class="modal-overlay hidden">
+    <div class="modal-box card">
+      <h3 style="margin:0 0 4px">⭐ 프리미엄 이용 코드</h3>
+      <p class="muted" style="margin:0 0 14px;font-size:13px;color:#8a84a8;">구매하신 이용 코드를 입력하면 <b>24시간</b> 동안 모든 프리미엄 메뉴(사주·타로·궁합·오늘)를 무제한으로 즐길 수 있어요.</p>
+      <div class="row"><label>이용 코드 <span class="req">*</span><input type="text" id="cm-code" placeholder="SAJU-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label></div>
+      <p id="cm-err" style="margin:2px 2px 0;color:#e4572e;font-size:13px;min-height:16px;"></p>
+      <div class="modal-actions">
+        <button type="button" id="cm-cancel" class="ghost">취소</button>
+        <button type="button" id="cm-ok" class="go">확인</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
